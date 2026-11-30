@@ -18,6 +18,7 @@ export default css`
         inline-size: var(--terra-inline-size, 100%);
         position: relative;
         z-index: 10;
+        margin-top: 0.35rem;
     }
 
     :host([hide-help]) {
@@ -54,6 +55,7 @@ export default css`
         padding-inline-start: 0.5rem;
         max-inline-size: 60%;
         overflow: hidden;
+        margin-top: -5px;
     }
 
     .tag {
@@ -103,6 +105,8 @@ export default css`
         max-inline-size: 100%;
         margin-top: 0.5rem;
         height: var(--terra-block-size, 3rem);
+        border: 1px solid #aaa;
+        border-radius: 5px;
     }
 
     .combobox::part(input) {
@@ -140,7 +144,7 @@ export default css`
     .combobox-button {
         position: absolute;
         right: 0;
-        bottom: 5px;
+        bottom: 0.69em;
         z-index: 2;
         margin-block: 0;
         margin-inline: 0;
@@ -304,12 +308,12 @@ export default css`
         align-items: center;
         margin-left: 0.4rem;
         cursor: pointer;
-        color: var(--terra-color-primary, #0071bc);
+        color: var(--terra-text-link-default);
         line-height: 1;
     }
 
     .info-icon:hover {
-        color: var(--terra-color-primary-hover, #004f8c);
+        color: var(--terra-text-link-hover);
     }
 
     /* Optional: better accessibility feedback */
@@ -324,10 +328,10 @@ export default css`
     }
 
     .variable-info-popup {
-        background: var(--terra-color-spacesuit-white);
-        border: 1px solid var(--terra-color-carbon-30);
-        border-radius: 0.5rem;
-        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+        background: var(--terra-container-panel-bg);
+        border: 1px solid var(--terra-container-panel-border);
+        border-radius: var(--terra-container-panel-border-radius: 0.5rem);
+        box-shadow: var(--terra-shadow-medium);
         padding: 1rem;
     }
 

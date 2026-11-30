@@ -1,49 +1,49 @@
+import { TaskStatus } from '@lit/task'
+import type { CSSResultGroup } from 'lit'
 import { html, nothing } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
-import { ImageTile } from 'ol'
-import WebGLTileLayer from 'ol/layer/WebGLTile.js'
-import VectorLayer from 'ol/layer/Vector.js'
-import VectorSource from 'ol/source/Vector.js'
-import type GeoTIFF from 'ol/source/GeoTIFF.js'
-import Draw from 'ol/interaction/Draw.js'
-import Point from 'ol/geom/Point.js'
-import { getLength } from 'ol/sphere.js'
+import { cache } from 'lit/directives/cache.js'
 import Feature from 'ol/Feature.js'
-import TerraElement, {
-    undefinedStringConverter,
-} from '../../internal/terra-element.js'
+import Point from 'ol/geom/Point.js'
+import Draw from 'ol/interaction/Draw.js'
+import VectorLayer from 'ol/layer/Vector.js'
+import { toLonLat } from 'ol/proj.js'
+import VectorSource from 'ol/source/Vector.js'
+import { getLength } from 'ol/sphere.js'
+import type {
+    TerraMapClickEvent,
+    TerraMapPointerMoveEvent,
+} from '../../events/events.js'
+import type { TimeAverageMapOptions } from '../../events/terra-plot-options-change.js'
+import TerraElement from '../../internal/terra-element.js'
+import { watch } from '../../internal/watch.js'
+import { AuthMixin } from '../../mixins/auth.mixin.js'
 import { QueryClientMixin } from '../../mixins/query-client.mixin.js'
 import componentStyles from '../../styles/component.styles.js'
-import styles from './time-average-map.styles.js'
-import type { CSSResultGroup } from 'lit'
-import { TimeAvgMapController } from './time-average-map.controller.js'
-import TerraButton from '../button/button.component.js'
-import TerraPlot from '../plot/plot.component.js'
-import TerraIcon from '../icon/icon.component.js'
-import TerraPlotToolbar from '../plot-toolbar/plot-toolbar.component.js'
-import TerraAlert from '../alert/alert.component.js'
-import TerraMap from '../map/map.component.js'
-import type { TerraMapPointerMoveEvent } from '../../events/events.js'
-import { TaskStatus } from '@lit/task'
-import type { Variable } from '../browse-variables/browse-variables.types.js'
-import { cache } from 'lit/directives/cache.js'
-import { AuthController } from '../../auth/auth.controller.js'
-import { toLonLat } from 'ol/proj.js'
-import { getFetchVariableTask } from '../../utilities/variable-task.js'
-import { getVariableEntryId } from '../../utilities/variable.js'
+import { formatDate } from '../../utilities/date.js'
+import { Environment } from '../../utilities/environment.js'
 import {
     extractHarmonyError,
     formatHarmonyErrorMessage,
 } from '../../utilities/harmony.js'
-import { watch } from '../../internal/watch.js'
+import { getVariableEntryId } from '../../utilities/variable.js'
+import { getFetchVariableTask } from '../../utilities/variable-task.js'
+import TerraAlert from '../alert/alert.component.js'
+import type { Variable } from '../browse-variables/browse-variables.types.js'
+import TerraButton from '../button/button.component.js'
+import TerraIcon from '../icon/icon.component.js'
 import TerraLoader from '../loader/loader.component.js'
-import { formatDate } from '../../utilities/date.js'
-import { Environment } from '../../utilities/environment.js'
-import type DataTileSource from 'ol/source/DataTile.js'
-import type DataTile from 'ol/DataTile.js'
-import type { TimeAverageMapOptions } from '../../events/terra-plot-options-change.js'
+import type { MapLayerConfig } from '../map/layers/layer.js'
+import TerraMap from '../map/map.component.js'
+import TerraPlot from '../plot/plot.component.js'
+import { isNotebookEnv } from '../../utilities/isNotebook.js'
+import TerraPlotToolbar from '../plot-toolbar/plot-toolbar.component.js'
+import { TimeAvgMapController } from './time-average-map.controller.js'
+import styles from './time-average-map.styles.js'
 
-export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) {
+export default class TerraTimeAverageMap extends AuthMixin(
+    QueryClientMixin(TerraElement)
+) {
     static styles: CSSResultGroup = [componentStyles, styles]
     static dependencies = {
         'terra-button': TerraButton,
@@ -60,12 +60,6 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
     @property({ attribute: 'start-date', reflect: true }) startDate?: string
     @property({ attribute: 'end-date', reflect: true }) endDate?: string
     @property({ reflect: true }) location?: string
-    @property({
-        attribute: 'bearer-token',
-        reflect: false,
-        converter: undefinedStringConverter,
-    })
-    bearerToken: string
     @property({ type: String }) long_name = ''
     @property({ type: String, attribute: 'color-map-name', reflect: true })
     colorMapName: string = 'viridis'
@@ -126,15 +120,14 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
     } | null = null
 
     #controller: TimeAvgMapController = new TimeAvgMapController(this)
-    #gtLayer: WebGLTileLayer | null = null
     #vectorSource: VectorSource | null = null
     #vectorLayer: VectorLayer | null = null
     #draw: Draw | null = null
+    #blob?: Blob
 
     @query('terra-map') innerMap: TerraMap
 
-    _authController = new AuthController(this)
-
+    @state() private blobUrl?: string
     @state() colormaps = [
         'jet',
         'hsv',
@@ -212,26 +205,72 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             } as TimeAverageMapOptions,
         })
     }
+
+    static #emptyLayers: MapLayerConfig[] = []
+    #cachedLayers: MapLayerConfig[] = []
+    #lastLayerKey = ''
+
+    get #layers(): MapLayerConfig[] {
+        if (!this.blobUrl) {
+            this.#lastLayerKey = ''
+            return TerraTimeAverageMap.#emptyLayers
+        }
+
+        const key = `${this.blobUrl}|${this.colorMapName}|${this.opacity}`
+        if (key !== this.#lastLayerKey) {
+            this.#lastLayerKey = key
+            this.#cachedLayers = [
+                {
+                    type: 'geotiff',
+                    name: 'geotiff',
+                    url: this.blobUrl,
+                    colorMapName: this.colorMapName,
+                    opacity: this.opacity,
+                    fitView: true,
+                },
+            ]
+        }
+
+        return this.#cachedLayers
+    }
+
     connectedCallback(): void {
         super.connectedCallback()
+
+        // If the element was detached and reconnected, restore the object URL from the retained Blob
+        const blob = this.#blob ?? this.#controller?.blobUrl
+        if (!this.blobUrl && blob) {
+            this.blobUrl = URL.createObjectURL(blob)
+        }
 
         this.addEventListener(
             'terra-time-average-map-error',
             this.#handleMapError as EventListener
         )
-
         this.addEventListener(
             'terra-plot-toolbar-export-image',
             this.#handleExportImage as EventListener
         )
-
         this.addEventListener(
             'terra-map-pointer-move',
             this.#handlePointerMove as EventListener
         )
+        this.addEventListener(
+            'terra-map-click',
+            this.#handleMapClick as EventListener
+        )
     }
 
+    /**
+     * Show or hide the Jupyter notebook button in the plot toolbar.
+     */
+    showJupyter?: boolean
+
     async firstUpdated() {
+        //* Detect if time avg map component is running in a Jupyter notebook.
+        if (this.showJupyter === undefined) {
+            this.showJupyter = !isNotebookEnv()
+        }
         this._fetchVariableTask.run()
     }
 
@@ -268,6 +307,13 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
 
     disconnectedCallback(): void {
         super.disconnectedCallback()
+
+        if (this.blobUrl) {
+            URL.revokeObjectURL(this.blobUrl)
+
+            this.blobUrl = undefined
+        }
+
         this.removeEventListener(
             'terra-time-average-map-error',
             this.#handleMapError as EventListener
@@ -279,6 +325,10 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
         this.removeEventListener(
             'terra-map-pointer-move',
             this.#handlePointerMove as EventListener
+        )
+        this.removeEventListener(
+            'terra-map-click',
+            this.#handleMapClick as EventListener
         )
     }
 
@@ -293,13 +343,38 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
         }
     }
 
+    /**
+     * Updates hover coordinates and raster value on desktop mouse pointer movement.
+     */
     #handlePointerMove = (event: TerraMapPointerMoveEvent) => {
-        if (!this.#gtLayer) {
+        const [lon, lat] = event.detail.coordinate
+        this.#updatePixelReadout(event.detail.pixel, lon, lat)
+    }
+
+    /**
+     * Updates coordinates and raster value on mouse click or stationary touch tap.
+     * Touch devices do not fire `pointermove` for stationary taps, so listening to
+     * `terra-map-click` ensures mobile users can tap anywhere on the raster to inspect values.
+     */
+    #handleMapClick = (event: TerraMapClickEvent) => {
+        const { latLng, pixel } = event.detail
+        this.#updatePixelReadout(pixel, latLng.lng, latLng.lat)
+    }
+
+    /**
+     * Inspects the GeoTIFF raster at a given screen pixel and updates the value and coordinate display.
+     *
+     * 1. Reads the raw raster band array at `pixel` from the inner `<terra-map>`'s WebGL tile layer.
+     * 2. Validates that data was returned as a typed array (Float32Array, Uint8Array, etc.).
+     * 3. Checks for out-of-bounds, NaN, or configured `noDataValue` (fill value), falling back to 'N/A'.
+     * 4. Formats valid coordinates to 3 decimal places and numeric raster value to scientific notation.
+     */
+    #updatePixelReadout(pixel: [number, number], lon: number, lat: number) {
+        if (!this.innerMap) {
             return
         }
 
-        let data = this.#gtLayer.getData(event.detail.pixel)
-        const [lon, lat] = event.detail.coordinate
+        const data = this.innerMap.getGeoTiffValueAtPixel('geotiff', pixel)
 
         if (
             !data ||
@@ -308,14 +383,16 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
                 data instanceof Uint8ClampedArray ||
                 data instanceof Float32Array
             ) ||
-            isNaN(data[0]) ||
-            data[0] === 0
+            Number.isNaN(data[0]) ||
+            data[0] === this.noDataValue
         ) {
-            data = null
+            this.pixelValue = 'N/A'
+            this.pixelCoordinates = 'N/A'
+            return
         }
 
-        this.pixelValue = data ? Number(data[0]).toExponential(3) : 'N/A'
-        this.pixelCoordinates = [lon, lat].map(c => c.toFixed(3)).join(', ')
+        this.pixelCoordinates = `${lon.toFixed(3)}, ${lat.toFixed(3)}`
+        this.pixelValue = `${data[0].toExponential(3)}`
     }
 
     #handleExportImage = async (event: CustomEvent<{ format: 'png' | 'jpg' }>) => {
@@ -341,16 +418,11 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             const mapWidth = mapSize[0]
             const mapHeight = mapSize[1]
 
-            // Get all canvas and SVG elements (OpenLayers can have multiple canvases for
-            // different layers) in z-order (bottom to top)
-            const { canvases: allCanvases, svgs } =
-                this.innerMap.getCanvasElements() ?? {
-                    canvases: [],
-                    svgs: [],
-                }
+            // Get all canvas elements from the map in z-order (bottom to top)
+            const allCanvases = this.innerMap.getCanvasElements()?.canvases ?? []
 
-            if (allCanvases.length === 0 && svgs.length === 0) {
-                console.warn('Could not find map canvas or SVG elements')
+            if (allCanvases.length === 0) {
+                console.warn('Could not find map canvas elements')
                 return
             }
 
@@ -371,61 +443,26 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             ctx.fillStyle = '#ffffff'
             ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height)
 
-            // Draw all canvas layers in order (they should composite correctly)
-            // OpenLayers renders layers from bottom to top, so we draw them in the same order
+            // Draw all canvas layers in order (OpenLayers renders layers bottom to top)
             for (const canvas of allCanvases) {
-                // Ensure we're drawing at the correct size
-                ctx.drawImage(
-                    canvas,
-                    0,
-                    0,
-                    canvas.width,
-                    canvas.height,
-                    0,
-                    textHeight,
-                    mapWidth,
-                    mapHeight
-                )
-            }
-
-            // Convert SVG elements to images and draw them on top
-            for (const svg of svgs) {
-                try {
-                    // Clone the SVG to avoid modifying the original
-                    const clonedSvg = svg.cloneNode(true) as SVGElement
-
-                    // Set explicit dimensions on the cloned SVG
-                    if (!clonedSvg.hasAttribute('width')) {
-                        clonedSvg.setAttribute('width', String(mapWidth))
-                    }
-                    if (!clonedSvg.hasAttribute('height')) {
-                        clonedSvg.setAttribute('height', String(mapHeight))
-                    }
-
-                    const svgData = new XMLSerializer().serializeToString(clonedSvg)
-                    const svgBlob = new Blob([svgData], {
-                        type: 'image/svg+xml;charset=utf-8',
-                    })
-                    const url = URL.createObjectURL(svgBlob)
-
-                    const img = new Image()
-                    await new Promise<void>((resolve, reject) => {
-                        img.onload = () => {
-                            ctx.drawImage(img, 0, textHeight, mapWidth, mapHeight)
-                            URL.revokeObjectURL(url)
-                            resolve()
-                        }
-                        img.onerror = () => {
-                            URL.revokeObjectURL(url)
-                            reject(new Error('Failed to load SVG image'))
-                        }
-                        img.src = url
-                    })
-                } catch (error) {
-                    console.warn('Failed to render SVG layer:', error)
+                if (canvas.width > 0 && canvas.height > 0) {
+                    const opacity =
+                        canvas.parentElement?.style.opacity || canvas.style.opacity
+                    ctx.globalAlpha = opacity ? Number(opacity) : 1
+                    ctx.drawImage(
+                        canvas,
+                        0,
+                        0,
+                        canvas.width,
+                        canvas.height,
+                        0,
+                        textHeight,
+                        mapWidth,
+                        mapHeight
+                    )
                 }
             }
-
+            ctx.globalAlpha = 1
             // Prepare text overlay
             const textY = 30
             const lineHeight = 25
@@ -622,7 +659,7 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             parts.push(this.catalogVariable.dataProductSpatialResolution)
         }
 
-        // Add dataset info in brackets
+        // Add data set info in brackets
         if (this.catalogVariable.dataProductShortName) {
             let datasetInfo = `[${this.catalogVariable.dataProductShortName}`
             if (this.catalogVariable.dataProductVersion) {
@@ -723,216 +760,43 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
         }
     }
 
-    async updateGeoTIFFLayer(blob: Blob) {
-        // The task returns the blob upon completion
-        const blobUrl = URL.createObjectURL(blob)
+    updateGeoTIFFLayer(blob: Blob) {
+        this.#blob = blob
 
-        const { default: GeoTIFF } = await import('ol/source/GeoTIFF.js')
-
-        const gtSource = new GeoTIFF({
-            sources: [
-                {
-                    url: blobUrl,
-                    bands: [1],
-                    nodata: this.noDataValue,
-                },
-            ],
-            wrapX: true, // Enable wrapping so GeoTIFF is always visible when scrolling
-            interpolate: false,
-            normalize: false,
-        })
-
-        this.#gtLayer = new WebGLTileLayer({
-            source: gtSource,
-        })
-
-        if (this.innerMap) {
-            // remove any previously loaded GeoTIFF layer (e.g. the user changed
-            // variable/date range and we're loading a new one)
-            this.innerMap.removeLayer('geotiff')
-            this.innerMap.addLayer(this.#gtLayer, { name: 'geotiff' })
+        if (this.blobUrl) {
+            URL.revokeObjectURL(this.blobUrl)
         }
 
-        this.metadata = await this.fetchGeotiffMetadata(gtSource)
-        this.long_name = this.metadata['long_name'] ?? ''
-
-        if (this.innerMap && this.#gtLayer) {
-            this.applyColorToLayer(gtSource, this.colorMapName)
-
-            // Try to fit the map view to the GeoTIFF extent
-            try {
-                // Get the GeoTIFF view
-                const view = await this.#gtLayer.getSource()?.getView()
-
-                if (view?.extent && view.projection) {
-                    // Because the GeoTIFF and the map projection's differ, fitToExtent
-                    // will transform the GeoTIFF projection to the map's projection
-                    this.innerMap.fitToExtent(view.extent, {
-                        projection: view.projection,
-                        padding: [50, 50, 50, 50],
-                        duration: 300,
-                    })
-                }
-            } catch (error) {
-                console.warn('Failed to fit map to GeoTIFF extent:', error)
-            }
-        }
-    }
-
-    async fetchGeotiffMetadata(
-        gtSource: GeoTIFF
-    ): Promise<{ [key: string]: string }> {
-        await gtSource.getView()
-        const internal = gtSource as any
-        const gtImage = internal.sourceImagery_[0][0]
-        const gtMetadata = gtImage.fileDirectory?.GDAL_METADATA
-
-        const parser = new DOMParser()
-        const xmlDoc = parser.parseFromString(gtMetadata, 'application/xml')
-        const items = xmlDoc.querySelectorAll('Item')
-
-        const dataObj: { [key: string]: string } = {}
-
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i]
-            const name = item.getAttribute('name')
-            const value = item.textContent ? item.textContent.trim() : ''
-            if (name) {
-                dataObj[name] = value
-            }
-        }
-
-        console.log('Data obj: ', dataObj)
-        return dataObj
-    }
-
-    // Get the fill value from the GeoTIFF file
-    getNoDataValue(gtSource: DataTileSource<DataTile | ImageTile> | null) {
-        let ndv = this.noDataValue
-
-        if (gtSource == null) {
-            return ndv
-        }
-
-        gtSource.getView().then(() => {
-            const gtImage = (gtSource as any).sourceImagery_[0][0] // TODO: fix type
-            ndv = parseFloat(
-                gtImage.fileDirectory?.GDAL_NODATA ?? this.noDataValue.toString()
-            )
-        })
-
-        return ndv
-    }
-
-    async getMinMax(gtSource: DataTileSource<DataTile | ImageTile>) {
-        await gtSource.getView()
-        const gtImage = (gtSource as any).sourceImagery_[0][0] // TODO: fix
-
-        // read raster data from band 1
-        const rasterData = await gtImage.readRasters({ samples: [0] })
-        const pixels = rasterData[0]
-
-        let min = Infinity
-        let max = -Infinity
-
-        // Loop through pixels and get min and max values. This gives us a range to determine color mapping styling
-        for (let i = 0; i < pixels.length; i++) {
-            const val = pixels[i]
-            if (!isNaN(val) && val !== this.getNoDataValue(gtSource)) {
-                // skip no-data pixels or NaN
-                if (val < min) min = val
-                if (val > max) max = val
-            }
-        }
-
-        return { min, max }
-    }
-
-    // Referencing workshop example from https://openlayers.org/workshop/en/cog/colormap.html
-    async getColorStops(name: any, min: any, max: any, steps: any, reverse: any) {
-        const delta = (max - min) / (steps - 1)
-        const stops = new Array(steps * 2)
-
-        const { default: colormap } = await import('colormap')
-
-        const colors = colormap({
-            colormap: name,
-            nshades: steps,
-            format: 'rgba',
-        })
-
-        const dataVals = []
-
-        if (reverse) {
-            colors.reverse()
-        }
-
-        for (let i = 0; i < steps; i++) {
-            stops[i * 2] = min + i * delta
-            stops[i * 2 + 1] = colors[i]
-
-            dataVals.push((min + i * delta).toExponential(2))
-        }
-
-        this.generatePalette(colors, dataVals, min, max)
-
-        return stops
-    }
-
-    generatePalette(clrs: any, dv: any, min: any, max: any) {
-        this.legendValues = []
-
-        for (let i = clrs.length - 1; i > 0; i--) {
-            const curVal = parseFloat(dv[i])
-            if (curVal >= min && curVal <= max) {
-                this.legendValues.push({ value: dv[i], rgb: clrs[i] })
-            }
-        }
-
-        this.min = min.toExponential(3)
-        this.max = max.toExponential(3)
+        this.blobUrl = URL.createObjectURL(blob)
     }
 
     #handleOpacityChange(e: any) {
         this.opacity = e.detail
-        if (this.#gtLayer) {
-            this.#gtLayer.setOpacity(this.opacity)
-        }
+        this.innerMap?.getLayer('geotiff')?.setOpacity(this.opacity)
     }
 
     #handleColorMapChange(e: any) {
-        const selectedColormap = e.detail
-        // Reapply the style with the new colormap to the layer
-        if (this.#gtLayer && this.#gtLayer.getSource()) {
-            this.colorMapName = selectedColormap
-            this.applyColorToLayer(this.#gtLayer.getSource()!, this.colorMapName)
+        this.colorMapName = e.detail
+    }
+
+    #handleLayerChange = (event: CustomEvent) => {
+        const { name, info } = event.detail ?? {}
+
+        if (name === 'geotiff' && info) {
+            this.min = typeof info.min === 'number' ? info.min.toExponential(3) : ''
+            this.max = typeof info.max === 'number' ? info.max.toExponential(3) : ''
+            this.legendValues = info.legendValues ?? []
+            this.metadata = info.gdalMetadata ?? {}
+            this.long_name = this.metadata.long_name ?? ''
+
+            if (typeof info.noDataValue === 'number') {
+                this.noDataValue = info.noDataValue
+            }
         }
     }
 
     #abortJobStatusTask() {
         this.#controller.cancelJob()
-    }
-
-    async applyColorToLayer(
-        gtSource: DataTileSource<DataTile | ImageTile>,
-        color: String
-    ) {
-        var { min, max } = await this.getMinMax(gtSource)
-        let gtStyle = {
-            color: [
-                'case',
-                ['==', ['band', 2], 0],
-                [0, 0, 0, 0],
-                [
-                    'interpolate',
-                    ['linear'],
-                    ['band', 1],
-                    ...(await this.getColorStops(color, min, max, 72, false)),
-                ],
-            ],
-        }
-
-        this.#gtLayer?.setStyle(gtStyle)
     }
 
     #getNumberOfPoints(line: any) {
@@ -969,10 +833,10 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
         /*
 
         Breaks a drawn line into evenly spaced points.
-    
+
         Uses the number of points calculated from #getNumberOfPoints(line)
         to split the line into equal segments.
-    
+
         Example:
 
         If numPoints = 4, the fractions along the line will be:
@@ -981,7 +845,7 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             i = 2  → 0.5   (middle)
             i = 3  → 0.75  (75% along)
             i = 4  → 1.0   (end)
-    
+
         Returns an array of coordinates representing these evenly spaced points.
         */
 
@@ -1016,25 +880,36 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
     }
 
     #getRasterValueAtCoordinate(coord: [number, number]): number {
-        if (!this.innerMap || !this.#gtLayer) return NaN
+        if (!this.innerMap) {
+            return NaN
+        }
 
         const pixel = this.innerMap.getPixelFromCoordinate(coord)
-        if (!pixel) return NaN
 
-        const data = this.#gtLayer.getData(pixel)
-        if (!data) return NaN
+        if (!pixel) {
+            return NaN
+        }
+
+        const data = this.innerMap.getGeoTiffValueAtPixel(
+            'geotiff',
+            pixel as [number, number]
+        )
+
+        if (!data) {
+            return NaN
+        }
 
         if (
             data instanceof Uint8Array ||
             data instanceof Uint8ClampedArray ||
             data instanceof Float32Array
         ) {
-            return !isNaN(data[0]) ? data[0] : NaN
+            return !Number.isNaN(data[0]) ? data[0] : NaN
         }
 
         if (data instanceof DataView) {
             const val = data.getFloat32(0, true)
-            return !isNaN(val) ? val : NaN
+            return !Number.isNaN(val) ? val : NaN
         }
 
         return NaN
@@ -1085,7 +960,9 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
                     const lonLatCoords = coords.map(coord => {
                         const [lon, lat] = toLonLat(coord)
                         const val = this.#getRasterValueAtCoordinate(coord)
-                        const rastervalue = !isNaN(val) ? val.toExponential(4) : 'N/A'
+                        const rastervalue = !Number.isNaN(val)
+                            ? val.toExponential(4)
+                            : 'N/A'
                         return [
                             parseFloat(lon.toFixed(2)),
                             parseFloat(lat.toFixed(2)),
@@ -1119,7 +996,7 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
                             title: 'Point Index',
                         },
                         yaxis: {
-                            title: `Cloud Coverage (${this.metadata['units']})`,
+                            title: `Cloud Coverage (${this.metadata.units})`,
                             tickformat: '.2e',
                         },
                     }
@@ -1153,41 +1030,45 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
 
     render() {
         return html`
-            ${this.#isVariableNotFound()
-                ? html`
-                      <terra-alert
-                          class="no-data-alert"
-                          variant="danger"
-                          open
-                          closable
-                      >
-                          <terra-icon
-                              slot="icon"
-                              name="outline-exclamation-triangle"
-                              library="heroicons"
-                          ></terra-icon>
-                          The selected variable was not found in the catalog
-                      </terra-alert>
-                  `
-                : ''}
-            ${this.timeAverageMapError
-                ? html`
-                      <terra-alert
-                          class="error-alert"
-                          variant="danger"
-                          open
-                          closable
-                          @terra-after-hide=${() => (this.timeAverageMapError = null)}
-                      >
-                          <terra-icon
-                              slot="icon"
-                              name="outline-exclamation-triangle"
-                              library="heroicons"
-                          ></terra-icon>
-                          ${this.#getErrorMessage(this.timeAverageMapError)}
-                      </terra-alert>
-                  `
-                : ''}
+            ${
+                this.#isVariableNotFound()
+                    ? html`
+                          <terra-alert
+                              class="no-data-alert"
+                              variant="danger"
+                              open
+                              closable
+                          >
+                              <terra-icon
+                                  slot="icon"
+                                  name="outline-exclamation-triangle"
+                                  library="heroicons"
+                              ></terra-icon>
+                              The selected variable was not found in the catalog
+                          </terra-alert>
+                      `
+                    : ''
+            }
+            ${
+                this.timeAverageMapError
+                    ? html`
+                          <terra-alert
+                              class="error-alert"
+                              variant="danger"
+                              open
+                              closable
+                              @terra-after-hide=${() => (this.timeAverageMapError = null)}
+                          >
+                              <terra-icon
+                                  slot="icon"
+                                  name="outline-exclamation-triangle"
+                                  library="heroicons"
+                              ></terra-icon>
+                              ${this.#getErrorMessage(this.timeAverageMapError)}
+                          </terra-alert>
+                      `
+                    : ''
+            }
             <div class="toolbar-container">
                 ${cache(
                     this.catalogVariable
@@ -1203,6 +1084,7 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
                               @show-opacity-value=${this.#handleOpacityChange}
                               @show-color-map=${this.#handleColorMapChange}
                               @show-check-box-toggle=${this.#handleCheckBoxToggle}
+                              .showJupyter=${this.showJupyter}
                               .pixelValue=${this.pixelValue}
                               .pixelCoordinates=${this.pixelCoordinates}
                               show-date-range
@@ -1216,7 +1098,12 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
             </div>
 
             <div class="map-container">
-                <terra-map fill show-graticule></terra-map>
+                <terra-map
+                    fill
+                    show-graticule
+                    .layers=${this.#layers}
+                    @terra-map-layer-change=${this.#handleLayerChange}
+                ></terra-map>
 
                 <div id="settings">
                     <div>
@@ -1230,66 +1117,79 @@ export default class TerraTimeAverageMap extends QueryClientMixin(TerraElement) 
                     </div>
                 </div>
 
-                <div id="legend">
-                    <div class="stats" id="statsMax">${this.max}</div>
-                    <div class="palette">
-                        ${this.legendValues.map(
-                            value => html`
-                                <div
-                                    class="color-box"
-                                    style="background-color: rgba(${value.rgb})"
-                                    title="${value.value}"
-                                ></div>
-                            `
-                        )}
-                    </div>
-                    <div class="stats" id="statsMin">${this.min}</div>
-                </div>
+                ${
+                    this.legendValues.length > 0
+                        ? html`
+                              <div id="legend">
+                                  <div class="stats" id="statsMax">${this.max}</div>
+                                  <div class="palette">
+                                      ${this.legendValues.map(
+                                          value => html`
+                                              <div
+                                                  class="color-box"
+                                                  style="background-color: rgba(${value.rgb})"
+                                                  title="${value.value}"
+                                              ></div>
+                                          `
+                                      )}
+                                  </div>
+                                  <div class="stats" id="statsMin">${this.min}</div>
+                              </div>
+                          `
+                        : nothing
+                }
             </div>
 
-            ${this.harmonyJobId
-                ? html`
-                      <div class="harmony-job-link">
-                          <a
-                              href=${`https://harmony${this.environment === Environment.UAT ? '.uat' : ''}.earthdata.nasa.gov/jobs/${this.harmonyJobId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                          >
-                              Request Status: ${this.harmonyJobId}
-                          </a>
-                      </div>
-                  `
-                : nothing}
+            ${
+                this.harmonyJobId
+                    ? html`
+                          <div class="harmony-job-link">
+                              <a
+                                  href=${`https://harmony${this.environment === Environment.UAT ? '.uat' : ''}.earthdata.nasa.gov/jobs/${this.harmonyJobId}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                              >
+                                  Request Status: ${this.harmonyJobId}
+                              </a>
+                          </div>
+                      `
+                    : nothing
+            }
 
             <!-- Floating Popover for Plot -->
-            ${this.toggleState &&
-            this.plotData &&
-            Object.keys(this.plotData).length &&
-            this.layout &&
-            Object.keys(this.layout).length
-                ? html`
-                      <div class="plot-popover ${this.minimized ? 'minimized' : ''}">
-                          <terra-plot
-                              style="display: ${this.minimized ? 'none' : 'block'}"
-                              .data=${this.plotData}
-                              plotTitle="Data Profile"
-                              .layout=${this.layout}
+            ${
+                this.toggleState &&
+                this.plotData &&
+                Object.keys(this.plotData).length &&
+                this.layout &&
+                Object.keys(this.layout).length
+                    ? html`
+                          <div
+                              class="plot-popover ${this.minimized ? 'minimized' : ''}"
                           >
-                          </terra-plot>
+                              <terra-plot
+                                  style="display: ${this.minimized ? 'none' : 'block'}"
+                                  .data=${this.plotData}
+                                  plotTitle="Data Profile"
+                                  .layout=${this.layout}
+                              >
+                              </terra-plot>
 
-                          <terra-button
-                              class="minify-btn"
-                              @click=${this.#minifyMapPopover}
-                          >
-                              ${this.minimized ? 'Restore' : 'Minimize'}
-                          </terra-button>
-                      </div>
-                  `
-                : null}
+                              <terra-button
+                                  class="minify-btn"
+                                  @click=${this.#minifyMapPopover}
+                              >
+                                  ${this.minimized ? 'Restore' : 'Minimize'}
+                              </terra-button>
+                          </div>
+                      `
+                    : null
+            }
 
             <dialog
-                ?open=${this.#controller?.jobStatusTask?.status ===
-                TaskStatus.PENDING}
+                ?open=${
+                    this.#controller?.jobStatusTask?.status === TaskStatus.PENDING
+                }
             >
                 <terra-loader indeterminate variant="orbit"></terra-loader>
                 <p>Plotting ${this.catalogVariable?.dataFieldId}&hellip;</p>
