@@ -87,6 +87,7 @@ export default class TerraSelect extends TerraElement implements TerraFormContro
     private typeToSelectString = ''
     private typeToSelectTimeout: number
     private closeWatcher: CloseWatcher | null
+    private openRootNode: Node | null = null
 
     @query('.select') popup: TerraPopup
     @query('.select__combobox') combobox: HTMLSlotElement
@@ -238,6 +239,12 @@ export default class TerraSelect extends TerraElement implements TerraFormContro
         this.open = false
     }
 
+    disconnectedCallback() {
+        super.disconnectedCallback()
+        this.removeOpenListeners()
+        clearTimeout(this.typeToSelectTimeout)
+    }
+
     private addOpenListeners() {
         // Listen on the root node instead of the document in case the elements are inside a shadow root
         document.addEventListener('focusin', this.handleDocumentFocusIn)
@@ -245,8 +252,10 @@ export default class TerraSelect extends TerraElement implements TerraFormContro
         document.addEventListener('mousedown', this.handleDocumentMouseDown)
 
         // If the component is rendered in a shadow root, we need to attach the focusin listener there too
-        if (this.getRootNode() !== document) {
-            this.getRootNode().addEventListener('focusin', this.handleDocumentFocusIn)
+        const rootNode = this.getRootNode()
+        if (rootNode !== document) {
+            rootNode.addEventListener('focusin', this.handleDocumentFocusIn)
+            this.openRootNode = rootNode
         }
 
         if ('CloseWatcher' in window) {
@@ -266,14 +275,16 @@ export default class TerraSelect extends TerraElement implements TerraFormContro
         document.removeEventListener('keydown', this.handleDocumentKeyDown)
         document.removeEventListener('mousedown', this.handleDocumentMouseDown)
 
-        if (this.getRootNode() !== document) {
-            this.getRootNode().removeEventListener(
+        if (this.openRootNode) {
+            this.openRootNode.removeEventListener(
                 'focusin',
                 this.handleDocumentFocusIn
             )
+            this.openRootNode = null
         }
 
         this.closeWatcher?.destroy()
+        this.closeWatcher = null
     }
 
     private handleFocus() {
