@@ -16,3 +16,9 @@ export function invertObject<T extends Record<PropertyKey, PropertyKey>>(
         Object.entries(obj).map(([k, v]) => [v, k])
     ) as Invert<T>
 }
+
+/**
+ * Answers the pressing question, "Is this a plain object?"
+ */
+export const isPlainObject = (test: unknown): test is Record<string, unknown> =>
+    test !== null && !Array.isArray(test) && typeof test === 'object'
