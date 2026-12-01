@@ -170,7 +170,7 @@ export function normalizeTraces(
 
     for (let i = 0; i < traces.length; i += 1) {
         // do not mutate the referenced trace
-        const trace = structuredClone(traces[i])
+        const trace: PlotTrace = { ...traces[i] }
         const resolved = resolveTraceType(trace, webglThreshold)
 
         if (resolved) {
