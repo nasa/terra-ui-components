@@ -483,6 +483,17 @@ export default class TerraDataSubsetter extends AuthMixin(
         )
     }
 
+    /* Instead of rendering the svg separately in three places, render it once here and reuse it. */
+    #getDownloadIcon() {
+        return html`
+            <svg xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24" fill="currentColor" class="download-icon">
+                <path fill-rule="evenodd" 
+                d="M12 2.25a.75.75 0 0 1 .75.75v11.69l3.22-3.22a.75.75 0 1 1 1.06 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-4.5-4.5a.75.75 0 1 1 1.06-1.06l3.22 3.22V3a.75.75 0 0 1 .75-.75Zm-9 13.5a.75.75 0 0 1 .75.75v2.25a1.5 1.5 0 0 0 1.5 1.5h13.5a1.5 1.5 0 0 0 1.5-1.5V16.5a.75.75 0 0 1 1.5 0v2.25a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V16.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" />
+            </svg>
+        `
+    }
+
     render() {
         const showJobStatus =
             (this.#harmonyRequestController.jobId || this.harmonyRequestError) &&
@@ -510,15 +521,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       ? html`
                                             <div class="header">
                                                 <h1>
-                                                    <svg
-                                                        class="download-icon"
-                                                        viewBox="0 0 24 24"
-                                                        fill="currentColor"
-                                                    >
-                                                        <path
-                                                            d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
-                                                        />
-                                                    </svg>
+                                                    ${this.#getDownloadIcon()}
                                                     ${title}
                                                 </h1>
 
@@ -557,8 +560,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       : nothing
                               }
                               ${
-                                  this.dataAccessMode === 'original' &&
-                                  this.#hasSelectedCollection()
+                                  this.dataAccessMode === 'original' 
+                                  //&&
+                                  //this.#hasSelectedCollection()
                                       ? html`
                                             <div class="section">
                                                 <terra-data-access
@@ -606,16 +610,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                 <terra-dialog id=${this.dialog} style="--title-font-size: 16px;">
                     <span
                         slot="label"
-                        style="display: flex; align-items: center; gap: 8px; color: var(--terra-text-brand-on-secondary, #1c67e3); font-weight: 600;"
+                        style="display: flex; align-items: flex-start; gap: 8px; color: var(--terra-text-brand-on-secondary, #1c67e3); font-weight: 600;"
                     >
-                        <svg
-                            class="download-icon"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
-                            style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; flex-shrink: 0;"
-                        >
-                            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-                        </svg>
+                        ${this.#getDownloadIcon()}
                         ${title}
                     </span>
                     ${
@@ -643,13 +640,7 @@ export default class TerraDataSubsetter extends AuthMixin(
             <div class="container">
                 <div class="header">
                     <h1>
-                        <svg
-                            class="download-icon"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
-                        >
-                            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
-                        </svg>
+                        ${this.#getDownloadIcon()}
                         ${title}
                     </h1>
 
@@ -692,8 +683,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       : nothing
                               }
                               ${
-                                  this.dataAccessMode === 'original' &&
-                                  this.#hasSelectedCollection()
+                                  this.dataAccessMode === 'original' 
+                                  //&&
+                                  //this.#hasSelectedCollection()
                                       ? html`
                                             <div class="section">
                                                 <terra-data-access
@@ -1184,7 +1176,7 @@ export default class TerraDataSubsetter extends AuthMixin(
         const searchLoading = this.#collectionSearchController.result?.isFetching
 
         return html`
-            <h2 class="section-title">Search for Collection</h2>
+            <h2 class="section-title">Pick a collection</h2>
 
             <div class="search-container-mini">
                 <terra-input
@@ -1193,7 +1185,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                     id="search-input"
                     label="Search collections"
                     hide-label
-                    placeholder="Search using keywords, variables, dataset name, and more..."
+                    placeholder="Filter the collection list below using keywords, variables, dataset name, and more..."
                     @terra-input="${(e: Event) =>
                         this.handleCollectionSearch((e.target as TerraInput).value)}"
                     @terra-focus="${() => {
@@ -1278,7 +1270,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                                         </div>
                                     `
                                 })}
-                            </div>`
+                            </div>
+                            <br/>
+                            <h2 class="section-title">Collection Data</h2>`
                             : searchResults && searchResults.length === 0
                               ? html`<div id="no-results-mini" class="no-results-mini">
                                   <p>
