@@ -58,4 +58,23 @@ export class LatLngBounds {
             Math.abs(this.getNorth() - other.getNorth()) <= epsilon
         )
     }
+
+    /**
+     * True when this bounding box has no area (west ≈ east and south ≈ north), i.e. it's
+     * really a point.
+     */
+    isPoint(epsilon = 1e-9): boolean {
+        return (
+            Math.abs(this.getWest() - this.getEast()) <= epsilon &&
+            Math.abs(this.getSouth() - this.getNorth()) <= epsilon
+        )
+    }
+
+    /**
+     * Collapses these bounds to a single LatLng. Only meaningful when `isPoint()` is true,
+     * in which case the southwest and northeast corners are the same point.
+     */
+    toLatLng(): LatLng {
+        return this.getSouthWest()
+    }
 }
