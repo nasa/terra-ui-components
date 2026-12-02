@@ -57,9 +57,9 @@ export default css`
         align-items: center;
         gap: 8px;
         padding: 10px 16px;
-        border: 2px solid var(--terra-border-action-secondary-default);
+        border: 1px solid var(--terra-border-neutral-light, #dee2e6);
         border-radius: var(--terra-border-radius-medium);
-        background: var(--terra-color-action-secondary-default);
+        background: var(--terra-control-bg-default, #f8f9fa);
         color: var(--terra-text-on-action-secondary);
         cursor: pointer;
         font-size: 16px;
@@ -71,12 +71,12 @@ export default css`
 
     .filter-btn:hover {
         border-color: var(--terra-border-action-secondary-hover);
-        background: var(--terra-color-action-secondary-hover);
+        background: var(--terra-control-bg-hover, #e9ecef);
     }
 
     .filter-btn:active {
-        border-color: var(--terra-border-action-secondary-active);
-        background: var(--terra-color-action-secondary-active);
+        border-color: var(--terra-control-border-active);
+        background: var(--terra-control-bg-active);
     }
 
     .clear-badge {
