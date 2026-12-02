@@ -50,7 +50,7 @@ export default css`
     .header h1 {
         font-size: 16px;
         font-weight: 600;
-        color: var(--terra-text-brand-on-secondary, #1c67e3);
+        color: var(--terra-text-on-default, #555555) !important;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -60,7 +60,7 @@ export default css`
         background: none;
         border: none;
         font-size: 20px;
-        color: #6c757d;
+        color: var(--terra-color-carbon-60, #6c757d);
         cursor: pointer;
         padding: 5px;
         border-radius: 4px;
@@ -68,7 +68,7 @@ export default css`
     }
 
     .minimize-btn:hover {
-        background-color: #f8f9fa;
+        background-color: var(--terra-color-bg-neutral-subtle, #f8f9fa);
     }
 
     .size-info {
@@ -151,23 +151,23 @@ export default css`
     .checkbox-option input[type='checkbox'] {
         width: 16px;
         height: 16px;
-        accent-color: #0066cc;
+        accent-color: var(--terra-color-nasa-blue, #0066cc);
     }
 
     .reset-btn {
-        background: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         padding: 6px 12px;
         border-radius: 4px;
         font-size: 13px;
-        color: #666;
+        color: var(--terra-text-secondary, #666);
         cursor: pointer;
         transition: all 0.2s;
     }
 
     .reset-btn:hover {
-        background: #e9ecef;
-        border-color: #adb5bd;
+        background: var(--terra-color-bg-neutral, #e9ecef);
+        border-color: var(--terra-border-neutral-hover, #adb5bd);
     }
 
     .footer {
@@ -194,47 +194,46 @@ export default css`
     }
 
     .btn-secondary {
-        background: #f8f9fa;
-        color: #666;
-        border-color: #dee2e6;
+        background: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        color: var(--terra-text-secondary, #666);
+        border-color: var(--terra-border-neutral-default, #dee2e6);
     }
 
     .btn-secondary:hover {
-        background: #e9ecef;
+        background: var(--terra-color-bg-neutral, #e9ecef);
     }
 
     .btn-primary {
-        background: #0066cc;
+        background: var(--terra-color-nasa-blue, #0066cc);
         color: white;
     }
 
     .btn-primary:hover {
-        background: #0056b3;
+        background: var(--terra-color-nasa-blue-hover, #0056b3);
     }
 
     .btn-success {
-        background: #28a745;
+        background: var(--terra-color-green-600, #28a745)   ;
         color: white;
-        border-color: #28a745;
+        border-color: var(--terra-color-green-600, #28a745);
     }
 
     .btn-success:hover {
-        background: #218838;
-        border-color: #1e7e34;
+        background: var(--terra-color-green-700, #218838);
+        border-color: var(--terra-color-green-800, #1e7e34);
     }
 
     .hidden {
         display: none;
     }
 
-    .download-icon,
     .icon-scissors {
         width: 16px;
         height: 16px;
     }
 
     .icon-scissors {
-        color: #28a745;
+        color: var(--terra-color-green-600, #28a745);
     }
 
     .progress-container {
@@ -281,7 +280,7 @@ export default css`
     .progress-bar {
         width: 100%;
         height: 8px;
-        background-color: #e9ecef;
+        background-color: var(--terra-color-bg-neutral, #e9ecef);
         border-radius: 4px;
         overflow: hidden;
         margin-bottom: 10px;
@@ -289,7 +288,7 @@ export default css`
 
     .progress-fill {
         height: 100%;
-        background-color: #0066cc;
+        background-color: var(--terra-color-nasa-blue, #0066cc);
         border-radius: 4px;
         transition: width 0.3s ease;
         width: 28%;
@@ -297,7 +296,7 @@ export default css`
 
     .tabs {
         display: flex;
-        border-bottom: 1px solid #dee2e6;
+        border-bottom: 1px solid var(--terra-border-neutral-default, #dee2e6);
         margin-bottom: 20px;
     }
 
@@ -307,21 +306,21 @@ export default css`
         border: none;
         font-size: 14px;
         font-weight: 500;
-        color: #666;
+        color: var(--terra-text-secondary, #666);
         cursor: pointer;
         border-bottom: 2px solid transparent;
         transition: all 0.2s;
     }
 
     .tab.active {
-        color: #0066cc;
-        border-bottom-color: #0066cc;
-        background: #f8f9fa;
+        color: var(--terra-color-nasa-blue, #0066cc);
+        border-bottom-color: var(--terra-color-nasa-blue, #0066cc);
+        background: var(--terra-color-bg-neutral, #f8f9fa);
     }
 
     .tab:hover:not(.active) {
-        color: #495057;
-        background: #f8f9fa;
+        color: var(--terra-text-tertiary, #495057);
+        background: var(--terra-color-bg-neutral, #f8f9fa);
     }
 
     .tab-content {
@@ -339,8 +338,8 @@ export default css`
         overflow-y: auto;
         overflow-x: hidden;
         overscroll-behavior: contain;
-        background: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background: var(--terra-color-bg-neutral, #f8f9fa);
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         padding: 10px;
         margin-bottom: 10px;
@@ -413,8 +412,8 @@ export default css`
     }
 
     .documentation-links {
-        background: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background: var(--terra-color-bg-neutral, #f8f9fa);
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         padding: 15px;
         margin-bottom: 20px;
@@ -422,10 +421,10 @@ export default css`
 
     .job-id {
         font-family: 'Courier New', monospace;
-        background: #f8f9fa;
+        background: var(--terra-color-bg-neutral, #f8f9fa);
         padding: 2px 6px;
         border-radius: 3px;
-        border: 1px solid #dee2e6;
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
     }
 
     .status-complete {
@@ -459,15 +458,15 @@ export default css`
         justify-content: space-between;
         margin-bottom: 30px;
         padding-bottom: 15px;
-        border-bottom: 1px solid #e9ecef;
+        border-bottom: 1px solid var(--terra-border-neutral-default, #e9ecef);
     }
 
     .header h1 {
         font-size: 16px;
         font-weight: 600;
-        color: #0066cc;
+        color: var(--terra-color-nasa-blue, #0066cc);
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
     }
 
@@ -475,7 +474,7 @@ export default css`
         background: none;
         border: none;
         font-size: 20px;
-        color: #6c757d;
+        color: var(--terra-text-tertiary, #6c757d);
         cursor: pointer;
         padding: 5px;
         border-radius: 4px;
@@ -483,7 +482,7 @@ export default css`
     }
 
     .minimize-btn:hover {
-        background-color: #f8f9fa;
+        background-color: var(--terra-color-bg-neutral, #f8f9fa);
     }
 
     .section {
@@ -521,7 +520,7 @@ export default css`
     }
 
     .accordion-value {
-        color: #28a745;
+        color: var(--terra-text-success, #28a745);
         font-weight: 500;
         display: flex;
         align-items: center;
@@ -529,7 +528,7 @@ export default css`
     }
 
     .accordion-value.error {
-        color: #dc3545;
+        color: var(--terra-text-error, #dc3545);
     }
 
     .accordion-value::before {
@@ -562,19 +561,19 @@ export default css`
     }
 
     .reset-btn {
-        background: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background: var(--terra-color-bg-neutral, #f8f9fa);
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         padding: 6px 12px;
         border-radius: 4px;
         font-size: 13px;
-        color: #666;
+        color: var(--terra-text-tertiary, #666);
         cursor: pointer;
         transition: all 0.2s;
     }
 
     .reset-btn:hover {
-        background: #e9ecef;
-        border-color: #adb5bd;
+        background: var(--terra-color-bg-neutral-hover, #e9ecef);
+        border-color: var(--terra-border-neutral-hover, #adb5bd);
     }
 
     .footer {
@@ -625,21 +624,22 @@ export default css`
     }
 
     .download-icon {
-        width: 16px;
-        height: 16px;
+        width: 28px;
+        height: 28px;
         margin-right: 5px;
+        flex: none;
     }
 
     .icon-scissors {
         width: 16px;
         height: 16px;
-        color: #28a745;
+        color: var(--terra-text-success, #28a745);
     }
 
     /* Collection Search Styles */
     .search-tabs-mini {
         display: flex;
-        border-bottom: 1px solid #dee2e6;
+        border-bottom: 1px solid var(--terra-border-neutral-default, #dee2e6);
         margin-bottom: 15px;
     }
 
@@ -649,21 +649,21 @@ export default css`
         padding: 8px 16px;
         font-size: 13px;
         font-weight: 500;
-        color: #666;
+        color: var(--terra-text-tertiary, #666);
         cursor: pointer;
         border-bottom: 2px solid transparent;
         transition: all 0.2s;
     }
 
     .search-tab-mini.active {
-        color: #0066cc;
-        border-bottom-color: #0066cc;
-        background: #f8f9fa;
+        color: var(--terra-text-primary, #0066cc);
+        border-bottom-color: var(--terra-border-action-primary-default, #0066cc);
+        background: var(--terra-color-bg-neutral, #f8f9fa);
     }
 
     .search-tab-mini:hover:not(.active) {
-        color: #495057;
-        background: #f8f9fa;
+        color: var(--terra-text-secondary, #495057);
+        background: var(--terra-color-bg-neutral-hover, #f8f9fa);
     }
 
     .search-container-mini {
@@ -673,7 +673,7 @@ export default css`
         margin-bottom: 15px;
         border-radius: 4px;
         overflow: hidden;
-        border: 1px solid #dee2e6;
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
     }
 
     .search-input-mini {
@@ -705,9 +705,9 @@ export default css`
     }
 
     .search-results-section {
-        border-top: 1px solid var(--terra-border-neutral-default, #b9b9bb);
-        padding-top: 15px;
-        margin-top: 15px;
+        /* border-top: 1px solid var(--terra-border-neutral-default, #b9b9bb);
+        padding-top: 15px;*/
+        margin-top: 0.5em;
     }
 
     .results-header-mini {
@@ -723,11 +723,13 @@ export default css`
     .results-container-mini {
         max-height: 320px;
         overflow-y: auto;
+        border-top: 2px solid var(--terra-color-neutral-200, #dee2e6);
+        border-bottom: 5px inset var(--terra-color-neutral-400, #f8f9fa);
     }
 
     .result-item-mini {
         padding: 12px;
-        border: 1px solid #dee2e6;
+        border: 1px solid var(--terra-border-bg-neutral-default, #dee2e6); 
         border-radius: 4px;
         margin-bottom: 8px;
         background: white;
@@ -736,36 +738,36 @@ export default css`
     }
 
     .result-item-mini:hover {
-        border-color: #0066cc;
+        border-color: var(--terra-border-action-primary-hover, #0066cc);
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
     }
 
     .result-item-mini.selected {
-        border-color: #0066cc;
-        background: #f0f8ff;
+        border-color: var(--terra-border-action-primary-default, #0066cc);
+        background: var(--terra-color-bg-action-primary-default, #f0f8ff);
     }
 
     .result-title-mini {
-        font-size: 14px;
+        font-size: 1rem;
         font-weight: 600;
         color: #333;
         margin-bottom: 4px;
     }
 
     .result-id-mini {
-        font-size: 12px;
-        color: #666;
+        font-size: 0.875rem;
+        color: var(--terra-text-primary, #666);
         font-family: 'Courier New', monospace;
-        background: #f8f9fa;
-        padding: 1px 4px;
+        background: var(--terra-color-bg-neutral, #f8f9fa);
+        padding: 0.15rem 0.5rem;
         border-radius: 2px;
         display: inline-block;
         margin-bottom: 6px;
     }
 
     .result-description-mini {
-        font-size: 13px;
-        color: #666;
+        font-size: 0.875rem;
+        color: var(--terra-text-tertiary, #666);
         line-height: 1.4;
         margin-bottom: 8px;
         display: -webkit-box;
@@ -777,14 +779,14 @@ export default css`
     .result-meta-mini {
         display: flex;
         gap: 12px;
-        font-size: 11px;
-        color: #999;
+        font-size: 0.8rem;
+        color: var(--terra-text-secondary, #999);
         flex-wrap: wrap;
     }
 
     .tag-mini {
-        background: #e3f2fd;
-        color: #1976d2;
+        background: var(--terra-color-bg-action-primary-default, #e3f2fd);
+        color: var(--terra-text-primary, #1976d2);
         padding: 1px 6px;
         border-radius: 8px;
         font-size: 11px;
@@ -794,15 +796,15 @@ export default css`
     .loading-mini {
         text-align: center;
         padding: 20px;
-        color: #666;
+        color: var(--terra-text-tertiary, #666);
         font-size: 14px;
     }
 
     .spinner-mini {
         width: 20px;
         height: 20px;
-        border: 2px solid #e9ecef;
-        border-top: 2px solid #0066cc;
+        border: 2px solid var(--terra-border-neutral-default, #e9ecef);
+        border-top: 2px solid var(--terra-border-action-primary-default, #0066cc);
         border-radius: 50%;
         animation: spin 1s linear infinite;
         margin: 0 auto 10px;
@@ -811,7 +813,7 @@ export default css`
     .no-results-mini {
         text-align: center;
         padding: 20px;
-        color: #666;
+        color: var(--terra-text-tertiary, #666);
         font-size: 14px;
     }
 
@@ -827,8 +829,8 @@ export default css`
         align-items: center;
         gap: 8px;
         padding: 10px 16px;
-        background: #0066cc;
-        color: white;
+        background: var(--terra-color-bg-action-primary-default, #0066cc);
+        color: var(--terra-text-on-action-primary, white);
         border: none;
         border-radius: 6px;
         font-size: 14px;
@@ -838,7 +840,7 @@ export default css`
     }
 
     .download-btn:hover {
-        background: #0056b3;
+        background: var(--terra-color-bg-action-primary-hover, #0056b3);
     }
 
     .download-icon-small {
@@ -857,8 +859,8 @@ export default css`
         top: 100%;
         left: 0;
         right: 0;
-        background: white;
-        border: 1px solid #dee2e6;
+        background: var(--terra-color-bg-neutral, #ffffff);
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         z-index: 9999;
@@ -896,7 +898,7 @@ export default css`
     }
 
     .download-option:hover {
-        background: #f8f9fa;
+        background: var(--terra-color-bg-neutral-hover, #f8f9fa);
     }
 
     .download-option:first-child {
@@ -910,7 +912,7 @@ export default css`
     .file-icon {
         width: 16px;
         height: 16px;
-        color: #666;
+        color: var(--terra-text-tertiary, #666);
     }
 
     /* Mode Selection Styles */
@@ -931,7 +933,7 @@ export default css`
         align-items: flex-start;
         gap: 12px;
         padding: 16px;
-        border: 2px solid var(--terra-border-neutral-default, #b9b9bb);
+        border: 1px solid var(--terra-border-neutral-default, #b9b9bb);
         border-radius: 8px;
         cursor: pointer;
         transition: all 0.2s;
