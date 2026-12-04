@@ -1,16 +1,17 @@
-import type { ComplexAttributeConverter, CSSResultGroup } from 'lit'
+import type { CSSResultGroup } from 'lit'
 import { html } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
+import { jsonArrayConverter, jsonObjectConverter } from '../../internal/converters.js'
 import TerraElement from '../../internal/terra-element.js'
 import { watch } from '../../internal/watch.js'
 import componentStyles from '../../styles/component.styles.js'
-import { isPlainObject } from '../../utilities/object.js'
 import {
     DEFAULT_PLOT_COLORS,
     DEFAULT_WEBGL_THRESHOLD,
     mergePlotInputs,
     normalizeTraces,
     parseEmbeddedPlotJson,
+    parseToolsAttribute,
     resolvePlotConfig,
     resolvePlotLayout,
 } from './plot.adapter.js'
@@ -23,114 +24,9 @@ import type {
     PlotEmbeddedConfig,
     PlotExportOptions,
     PlotLayout,
-    PlotTool,
     PlotToolsInput,
     PlotTrace,
 } from './plot.types.js'
-
-function jsonArrayConverter<T>(
-    fallback: T[],
-    label: string
-): ComplexAttributeConverter<T[]> {
-    return {
-        fromAttribute(value: string | null): T[] {
-            if (!value) {
-                return fallback
-            }
-
-            try {
-                const parsed = JSON.parse(value)
-                if (Array.isArray(parsed)) {
-                    return parsed as T[]
-                }
-
-                console.warn(
-                    `Terra Plot expected a JSON array for "${label}", received ${typeof parsed}.`
-                )
-            } catch (error) {
-                console.warn(
-                    `Terra Plot failed to parse "${label}" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
-                )
-            }
-
-            return fallback
-        },
-    }
-}
-
-function jsonObjectConverter<T extends object>(
-    label: string
-): ComplexAttributeConverter<T | undefined> {
-    return {
-        fromAttribute(value: string | null): T | undefined {
-            if (!value) {
-                return undefined
-            }
-
-            try {
-                const parsed = JSON.parse(value)
-                if (isPlainObject(parsed)) {
-                    return parsed as T
-                }
-
-                console.warn(
-                    `Terra Plot expected a JSON object for "${label}", received ${Array.isArray(parsed) ? 'array' : typeof parsed}.`
-                )
-            } catch (error) {
-                console.warn(
-                    `Terra Plot failed to parse "${label}" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
-                )
-            }
-
-            return undefined
-        },
-    }
-}
-
-const toolsConverter: ComplexAttributeConverter<PlotToolsInput | undefined> = {
-    fromAttribute(value: string | null): PlotToolsInput | undefined {
-        if (!value) {
-            return undefined
-        }
-
-        const trimmed = value.trim()
-        if (!trimmed) {
-            return undefined
-        }
-
-        if (trimmed === 'all' || trimmed === 'none') {
-            return trimmed
-        }
-
-        if (trimmed.startsWith('[')) {
-            try {
-                const parsed = JSON.parse(trimmed)
-                if (Array.isArray(parsed)) {
-                    return parsed.filter(
-                        (item): item is PlotTool => typeof item === 'string'
-                    )
-                }
-
-                console.warn(
-                    'Terra Plot expected a JSON array or comma-separated list for "tools".'
-                )
-            } catch (error) {
-                console.warn(
-                    `Terra Plot failed to parse "tools" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
-                )
-            }
-
-            return undefined
-        }
-
-        const tools = trimmed
-            .split(',')
-            .map(tool => tool.trim())
-            .filter(Boolean) as PlotTool[]
-
-        return tools.length > 0 ? tools : undefined
-    },
-}
 
 /**
  * @summary An interactive data visualization component for time-series, bar charts, and scatter plots backed by a lazy-loaded custom Plotly.js bundle.
@@ -174,16 +70,16 @@ export default class TerraPlot extends TerraElement {
     @query('slot')
     private slotEl?: HTMLSlotElement
 
-    @property({ converter: jsonArrayConverter<PlotTrace>([], 'data') })
+    @property({ converter: jsonArrayConverter<PlotTrace>([], 'data', 'Terra Plot') })
     data: PlotTrace[] = []
 
-    @property({ converter: jsonObjectConverter<PlotLayout>('layout') })
+    @property({ converter: jsonObjectConverter<PlotLayout>('layout', 'Terra Plot') })
     layout?: PlotLayout
 
-    @property({ converter: jsonObjectConverter<PlotConfig>('config') })
+    @property({ converter: jsonObjectConverter<PlotConfig>('config', 'Terra Plot') })
     config?: PlotConfig
 
-    @property({ converter: toolsConverter })
+    @property({ converter: { fromAttribute: parseToolsAttribute } })
     tools?: PlotToolsInput
 
     @property({ attribute: 'plot-title' })
@@ -199,7 +95,11 @@ export default class TerraPlot extends TerraElement {
     showLegend?: boolean
 
     @property({
-        converter: jsonArrayConverter<string>(DEFAULT_PLOT_COLORS, 'colors'),
+        converter: jsonArrayConverter<string>(
+            DEFAULT_PLOT_COLORS,
+            'colors',
+            'Terra Plot'
+        ),
     })
     colors: string[] = DEFAULT_PLOT_COLORS
 

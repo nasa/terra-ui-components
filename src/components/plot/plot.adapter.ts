@@ -344,3 +344,53 @@ export function extractRelayoutDetail(
 
     return hasNoValues ? null : layout
 }
+
+/**
+ * Parses the declarative `tools` HTML attribute into a `PlotToolsInput` value.
+ * Supports `'all'` / `'none'` shorthands, a JSON array string, or a comma-separated
+ * list of tool names.
+ */
+export function parseToolsAttribute(
+    value: string | null
+): PlotToolsInput | undefined {
+    if (!value) {
+        return undefined
+    }
+
+    const trimmed = value.trim()
+    if (!trimmed) {
+        return undefined
+    }
+
+    if (trimmed === 'all' || trimmed === 'none') {
+        return trimmed
+    }
+
+    if (trimmed.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(trimmed)
+            if (Array.isArray(parsed)) {
+                return parsed.filter(
+                    (item): item is PlotTool => typeof item === 'string'
+                )
+            }
+
+            console.warn(
+                'Terra Plot expected a JSON array or comma-separated list for "tools".'
+            )
+        } catch (error) {
+            console.warn(
+                `Terra Plot failed to parse "tools" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
+            )
+        }
+
+        return undefined
+    }
+
+    const tools = trimmed
+        .split(',')
+        .map(tool => tool.trim())
+        .filter(Boolean) as PlotTool[]
+
+    return tools.length > 0 ? tools : undefined
+}

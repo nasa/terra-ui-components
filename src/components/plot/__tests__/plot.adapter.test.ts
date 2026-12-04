@@ -7,6 +7,7 @@ import {
     mergePlotInputs,
     normalizeTraces,
     parseEmbeddedPlotJson,
+    parseToolsAttribute,
     resolvePlotConfig,
     resolvePlotLayout,
     resolveTraceType,
@@ -505,6 +506,39 @@ describe('plot.adapter', () => {
             })
 
             expect(detail).to.be.null
+        })
+    })
+
+    describe('parseToolsAttribute', () => {
+        it('returns undefined for null, empty, or whitespace-only values', () => {
+            expect(parseToolsAttribute(null)).to.be.undefined
+            expect(parseToolsAttribute('')).to.be.undefined
+            expect(parseToolsAttribute('   ')).to.be.undefined
+        })
+
+        it('parses all and none shorthands', () => {
+            expect(parseToolsAttribute(' all ')).to.equal('all')
+            expect(parseToolsAttribute('none')).to.equal('none')
+        })
+
+        it('parses a JSON array and filters non-string items', () => {
+            expect(parseToolsAttribute('["pan", 123, "box-zoom"]')).to.deep.equal([
+                'pan',
+                'box-zoom',
+            ])
+        })
+
+        it('parses a trimmed comma-separated tool list', () => {
+            expect(
+                parseToolsAttribute(' pan , , reset-view , download ')
+            ).to.deep.equal(['pan', 'reset-view', 'download'])
+        })
+
+        it('warns and returns undefined for malformed JSON arrays', () => {
+            const warnStub = sinon.stub(console, 'warn')
+
+            expect(parseToolsAttribute('[not valid json')).to.be.undefined
+            expect(warnStub.calledOnce).to.be.true
         })
     })
 })
