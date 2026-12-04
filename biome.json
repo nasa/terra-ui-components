@@ -13,6 +13,7 @@
             "!src/components/map/layers/labelsStyleConfig.ts",
             "!src/components/map/layers/bordersStyleConfig.ts",
             "!src/components/icon/icons",
+            "!src/components/plot/vendor",
             "!**/dist",
             "!**/cdn",
             "!**/_site"
