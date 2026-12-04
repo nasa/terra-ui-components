@@ -5,8 +5,19 @@ export default css`
         display: block;
     }
 
-    :host::part(base) {
+    [part='base'] {
         aspect-ratio: 16 / 9;
+    }
+
+    :host([fill]) {
+        width: 100%;
+        height: 100%;
+    }
+
+    :host([fill]) [part='base'] {
+        aspect-ratio: auto;
+        width: 100%;
+        height: 100%;
     }
 
     /**

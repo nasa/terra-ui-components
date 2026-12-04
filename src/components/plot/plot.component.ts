@@ -1,151 +1,436 @@
-import { property, query } from 'lit/decorators.js'
+import type { ComplexAttributeConverter, CSSResultGroup } from 'lit'
 import { html } from 'lit'
+import { property, query } from 'lit/decorators.js'
+import TerraElement from '../../internal/terra-element.js'
 import { watch } from '../../internal/watch.js'
 import componentStyles from '../../styles/component.styles.js'
-import TerraElement from '../../internal/terra-element.js'
+import { isPlainObject } from '../../utilities/object.js'
+import {
+    DEFAULT_PLOT_COLORS,
+    DEFAULT_WEBGL_THRESHOLD,
+    mergePlotInputs,
+    normalizeTraces,
+    parseEmbeddedPlotJson,
+    resolvePlotConfig,
+    resolvePlotLayout,
+} from './plot.adapter.js'
+import { PlotService } from './plot.service.js'
 import styles from './plot.styles.js'
-import type { CSSResultGroup } from 'lit'
-import type * as PlotlyTypes from 'plotly.js-dist-min'
-import * as PlotlyModule from 'plotly.js-dist-min'
+import type {
+    PlotAxisName,
+    PlotConfig,
+    PlotDatum,
+    PlotEmbeddedConfig,
+    PlotExportOptions,
+    PlotLayout,
+    PlotTool,
+    PlotToolsInput,
+    PlotTrace,
+} from './plot.types.js'
 
-// `plotly.js-dist-min` ships as a UMD bundle. Our production build fully bundles it, so the
-// namespace import exposes its API directly. When served unbundled (dev server, tests) the UMD
-// wrapper instead assigns itself to the global scope, so fall back to that.
-const Plotly: typeof PlotlyTypes =
-    typeof (PlotlyModule as unknown as { newPlot?: unknown }).newPlot === 'function'
-        ? (PlotlyModule as unknown as typeof PlotlyTypes)
-        : (globalThis as unknown as { Plotly: typeof PlotlyTypes }).Plotly
+function jsonArrayConverter<T>(
+    fallback: T[],
+    label: string
+): ComplexAttributeConverter<T[]> {
+    return {
+        fromAttribute(value: string | null): T[] {
+            if (!value) {
+                return fallback
+            }
+
+            try {
+                const parsed = JSON.parse(value)
+                if (Array.isArray(parsed)) {
+                    return parsed as T[]
+                }
+
+                console.warn(
+                    `Terra Plot expected a JSON array for "${label}", received ${typeof parsed}.`
+                )
+            } catch (error) {
+                console.warn(
+                    `Terra Plot failed to parse "${label}" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
+                )
+            }
+
+            return fallback
+        },
+    }
+}
+
+function jsonObjectConverter<T extends object>(
+    label: string
+): ComplexAttributeConverter<T | undefined> {
+    return {
+        fromAttribute(value: string | null): T | undefined {
+            if (!value) {
+                return undefined
+            }
+
+            try {
+                const parsed = JSON.parse(value)
+                if (isPlainObject(parsed)) {
+                    return parsed as T
+                }
+
+                console.warn(
+                    `Terra Plot expected a JSON object for "${label}", received ${Array.isArray(parsed) ? 'array' : typeof parsed}.`
+                )
+            } catch (error) {
+                console.warn(
+                    `Terra Plot failed to parse "${label}" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
+                )
+            }
+
+            return undefined
+        },
+    }
+}
+
+const toolsConverter: ComplexAttributeConverter<PlotToolsInput | undefined> = {
+    fromAttribute(value: string | null): PlotToolsInput | undefined {
+        if (!value) {
+            return undefined
+        }
+
+        const trimmed = value.trim()
+        if (!trimmed) {
+            return undefined
+        }
+
+        if (trimmed === 'all' || trimmed === 'none') {
+            return trimmed
+        }
+
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed)
+                if (Array.isArray(parsed)) {
+                    return parsed.filter(
+                        (item): item is PlotTool => typeof item === 'string'
+                    )
+                }
+
+                console.warn(
+                    'Terra Plot expected a JSON array or comma-separated list for "tools".'
+                )
+            } catch (error) {
+                console.warn(
+                    `Terra Plot failed to parse "tools" JSON attribute: ${error instanceof Error ? error.message : String(error)}`
+                )
+            }
+
+            return undefined
+        }
+
+        const tools = trimmed
+            .split(',')
+            .map(tool => tool.trim())
+            .filter(Boolean) as PlotTool[]
+
+        return tools.length > 0 ? tools : undefined
+    },
+}
 
 /**
- * @summary A web component for interactive graphs using Plotly.js.
+ * @summary An interactive data visualization component for time-series, bar charts, and scatter plots backed by a lazy-loaded custom Plotly.js bundle.
  * @documentation https://terra-ui.netlify.app/components/plot
  * @status stable
  * @since 1.0
  *
- * @csspart base - The component's base wrapper.
+ * @slot - Optional `<script type="application/json">` element containing `{ data, layout, config }` JSON.
+ *
+ * @event terra-plot-ready - Emitted once the initial plot render completes.
+ * @event terra-plot-relayout - Emitted when the user pans, zooms, or resets the plot axes.
+ * @event terra-plot-click - Emitted when a data point is clicked.
+ * @event terra-plot-hover - Emitted when hovering over data points.
+ * @event terra-plot-select - Emitted when points are selected via box or lasso selection (or cleared).
+ *
+ * @csspart base - The component's base wrapper containing the rendered Plotly chart.
+ * @csspart plot-title - The SVG plot title element (`.gtitle`) when a title is rendered.
+ * @csspart x-title - The SVG x-axis title element (`.xtitle`) when an x-axis title is rendered.
+ * @csspart y-title - The SVG y-axis title element (`.ytitle`) when a y-axis title is rendered.
+ * @csspart modebar - The Plotly modebar container (`.modebar`) when toolbar buttons are shown.
+ * @csspart legend - The SVG legend container (`.legend`) when the legend is shown.
  */
 export default class TerraPlot extends TerraElement {
     static styles: CSSResultGroup = [componentStyles, styles]
 
-    #resizeObserver: ResizeObserver
+    #embeddedConfig: PlotEmbeddedConfig | null = null
+    #hasRendered = false
+    #lastEmbeddedRaw: string | null = null
+    #plotService: PlotService | null = null
+    #syncGeneration = 0
 
     @query('[part="base"]')
-    base: PlotlyTypes.PlotlyHTMLElement
+    base!: HTMLElement
 
-    @property()
+    @query('slot')
+    private slotEl?: HTMLSlotElement
+
+    @property({ converter: jsonArrayConverter<PlotTrace>([], 'data') })
+    data: PlotTrace[] = []
+
+    @property({ converter: jsonObjectConverter<PlotLayout>('layout') })
+    layout?: PlotLayout
+
+    @property({ converter: jsonObjectConverter<PlotConfig>('config') })
+    config?: PlotConfig
+
+    @property({ converter: toolsConverter })
+    tools?: PlotToolsInput
+
+    @property({ attribute: 'plot-title' })
     plotTitle?: string
 
-    @property()
-    layout?: Partial<PlotlyTypes.Layout> = {}
+    @property({ attribute: 'x-title' })
+    xTitle?: string
 
-    @property()
-    config?: Partial<PlotlyTypes.Config> = {}
+    @property({ attribute: 'y-title' })
+    yTitle?: string
 
-    @property({ type: Array })
-    data: Array<Partial<PlotlyTypes.Data>> = []
+    @property({ type: Boolean, attribute: 'show-legend' })
+    showLegend?: boolean
 
-    /**
-     * Optional: Colors to assign to each time series line
-     */
-    @property({ type: Array })
-    colors: string[] = [
-        '#1f77b4', // blue
-        '#ff7f0e', // orange
-        '#2ca02c', // green
-        '#d62728', // red
-        '#9467bd', // purple
-        '#8c564b', // brown
-        '#e377c2', // pink
-        '#7f7f7f', // gray
-        '#bcbd22', // yellow-green
-        '#17becf', // cyan
-    ]
+    @property({
+        converter: jsonArrayConverter<string>(DEFAULT_PLOT_COLORS, 'colors'),
+    })
+    colors: string[] = DEFAULT_PLOT_COLORS
 
-    @watch('data')
-    handleDataChange() {
-        this.updatePlotWithData()
+    @property({ type: Number, attribute: 'webgl-threshold' })
+    webglThreshold = DEFAULT_WEBGL_THRESHOLD
+
+    @property({ type: Boolean, reflect: true })
+    fill = false
+
+    @watch(
+        [
+            'data',
+            'layout',
+            'config',
+            'tools',
+            'plotTitle',
+            'xTitle',
+            'yTitle',
+            'showLegend',
+            'colors',
+            'webglThreshold',
+        ],
+        { waitUntilFirstUpdate: true }
+    )
+    handlePlotPropsChange() {
+        void this.#syncPlot()
+    }
+
+    attributeChangedCallback(
+        name: string,
+        oldVal: string | null,
+        newVal: string | null
+    ): void {
+        super.attributeChangedCallback(name, oldVal, newVal)
+
+        if (name === 'plottitle' && this.hasUpdated && oldVal !== newVal) {
+            void this.#syncPlot()
+        }
     }
 
     firstUpdated(): void {
-        this.#resizeObserver = new ResizeObserver(() => {
-            Plotly.Plots.resize(this.base)
+        this.#plotService = new PlotService(this.base, {
+            onReady: detail => this.emit('terra-plot-ready', { detail }),
+            onRelayout: detail => this.emit('terra-plot-relayout', { detail }),
+            onClick: detail => this.emit('terra-plot-click', { detail }),
+            onHover: detail => this.emit('terra-plot-hover', { detail }),
+            onSelect: detail => this.emit('terra-plot-select', { detail }),
         })
 
-        this.#resizeObserver.observe(this.base)
-
-        if (this.data.length) {
-            // when DOM loads, we'll populate the plot with any data passed in
-            this.updatePlotWithData()
-        }
+        this.#readEmbeddedConfig()
+        void this.#syncPlot()
     }
 
     disconnectedCallback(): void {
         super.disconnectedCallback()
-
-        this.#resizeObserver.disconnect()
+        this.#plotService?.destroy()
+        this.#plotService = null
     }
 
-    updatePlotWithData() {
-        if (!this.base) return
-
-        const coloredData = this.data.map((trace, index) => {
-            // Only assign color if not already defined
-            const color = this.colors[index % this.colors.length]
-
-            if (!trace.type || trace.type === 'scatter') {
-                const scatterTrace = trace as Partial<PlotlyTypes.ScatterData>
-
-                return {
-                    type: 'scatter',
-                    mode: 'lines',
-                    ...scatterTrace,
-                    line: {
-                        color,
-                        ...(scatterTrace.line || {}),
-                    },
-                }
-            }
-            return trace
-        })
-
-        Plotly.newPlot(
-            this.base,
-            coloredData as PlotlyTypes.Data[],
-            {
-                title: {
-                    text: this.plotTitle, // support for adding a title directly
-                },
-                ...this.layout, // or complete access to the Plotly layout
-            },
-            { responsive: true, ...this.config }
-        )
-
-        this.base.on('plotly_relayout', this.#handlePlotlyRelayout.bind(this))
+    #handleSlotChange(): void {
+        if (this.#readEmbeddedConfig() && this.#plotService) {
+            void this.#syncPlot()
+        }
     }
 
-    render() {
-        return html`<div part="base"></div>`
-    }
+    #readEmbeddedConfig(): boolean {
+        const assigned = this.slotEl?.assignedElements({ flatten: true }) ?? []
+        const scriptEl =
+            assigned.find(
+                (el): el is HTMLScriptElement =>
+                    el instanceof HTMLScriptElement && el.type === 'application/json'
+            ) ?? this.querySelector('script[type="application/json"]')
 
-    updated() {
-        // If present, define the Plot Title as a part for styling.
-        this.shadowRoot?.querySelector('.gtitle')?.part.add('plot-title')
-    }
-
-    #handlePlotlyRelayout(e: PlotlyTypes.PlotRelayoutEvent) {
-        const detail = {
-            ...(e['xaxis.range[0]'] && { xAxisMin: e['xaxis.range[0]'] }),
-            ...(e['xaxis.range[1]'] && { xAxisMax: e['xaxis.range[1]'] }),
-            ...(e['yaxis.range[0]'] && { yAxisMin: e['yaxis.range[0]'] }),
-            ...(e['yaxis.range[1]'] && { yAxisMax: e['yaxis.range[1]'] }),
+        const raw = scriptEl?.textContent?.trim() ?? null
+        if (raw === this.#lastEmbeddedRaw) {
+            return false
         }
 
-        if (!Object.keys(detail).length) {
+        this.#lastEmbeddedRaw = raw
+        this.#embeddedConfig = raw ? parseEmbeddedPlotJson(raw) : null
+        return true
+    }
+
+    async #syncPlot(): Promise<void> {
+        if (!this.#plotService || !this.base) {
             return
         }
 
-        this.emit('terra-plot-relayout', {
-            detail,
+        const merged = mergePlotInputs(this.#embeddedConfig, {
+            data: this.data,
+            layout: this.layout,
+            config: this.config,
         })
+
+        // Defer loading Plotly until at least one trace is supplied so empty mounts cost 0 bytes.
+        if (!this.#hasRendered && (!merged.data || merged.data.length === 0)) {
+            return
+        }
+
+        const traces = normalizeTraces(merged.data ?? [], {
+            colors: this.colors,
+            webglThreshold: this.webglThreshold,
+        })
+        const layout = resolvePlotLayout(merged.layout, {
+            plotTitle: this.plotTitle ?? this.getAttribute('plottitle') ?? undefined,
+            xTitle: this.xTitle,
+            yTitle: this.yTitle,
+            showLegend: this.showLegend,
+        })
+        const config = resolvePlotConfig(this.tools, merged.config)
+
+        this.#hasRendered = true
+        const syncId = ++this.#syncGeneration
+        await this.#plotService.update(traces, layout, config)
+
+        if (syncId !== this.#syncGeneration || !this.isConnected) {
+            return
+        }
+
+        this.#syncParts()
+    }
+
+    #syncParts(): void {
+        const partSelectors = [
+            ['.gtitle', 'plot-title'],
+            ['.xtitle', 'x-title'],
+            ['.ytitle', 'y-title'],
+            ['.modebar', 'modebar'],
+            ['.legend', 'legend'],
+        ] as const
+
+        for (const [selector, partName] of partSelectors) {
+            this.shadowRoot?.querySelector(selector)?.part.add(partName)
+        }
+    }
+
+    async addTrace(trace: PlotTrace, index?: number): Promise<void> {
+        await this.#plotService?.addTrace(trace, index)
+    }
+
+    async addTraces(traces: PlotTrace[], indices?: number[]): Promise<void> {
+        await this.#plotService?.addTraces(traces, indices)
+    }
+
+    async removeTrace(index: number): Promise<void> {
+        await this.#plotService?.removeTrace(index)
+    }
+
+    async clearTraces(): Promise<void> {
+        await this.#plotService?.clearTraces()
+    }
+
+    getTrace(index: number): PlotTrace | undefined {
+        return this.#plotService?.getTrace(index)
+    }
+
+    getTraces(): PlotTrace[] {
+        return this.#plotService?.getTraces() ?? []
+    }
+
+    async setTraceVisibility(
+        index: number,
+        visible: boolean | 'legendonly'
+    ): Promise<void> {
+        await this.#plotService?.setTraceVisibility(index, visible)
+    }
+
+    async restyle(
+        update: Record<string, unknown>,
+        traceIndices?: number | number[]
+    ): Promise<void> {
+        await this.#plotService?.restyle(update, traceIndices)
+    }
+
+    async extendTraces(
+        update: { x?: PlotDatum[][]; y?: PlotDatum[][] },
+        traceIndices: number[],
+        maxPoints?: number
+    ): Promise<void> {
+        await this.#plotService?.extendTraces(update, traceIndices, maxPoints)
+    }
+
+    async setAxisRange(
+        axis: PlotAxisName,
+        range: [PlotDatum, PlotDatum]
+    ): Promise<void> {
+        await this.#plotService?.setAxisRange(axis, range)
+    }
+
+    getAxisRange(axis: PlotAxisName): [PlotDatum, PlotDatum] | null {
+        return this.#plotService?.getAxisRange(axis) ?? null
+    }
+
+    async zoomIn(factor?: number): Promise<void> {
+        await this.#plotService?.zoomIn(factor)
+    }
+
+    async zoomOut(factor?: number): Promise<void> {
+        await this.#plotService?.zoomOut(factor)
+    }
+
+    async resetView(): Promise<void> {
+        await this.#plotService?.resetView()
+    }
+
+    async fitToData(): Promise<void> {
+        await this.#plotService?.fitToData()
+    }
+
+    async relayout(update: Record<string, unknown>): Promise<void> {
+        await this.#plotService?.relayout(update)
+    }
+
+    refresh(): void {
+        this.#plotService?.refresh()
+    }
+
+    async toImage(options?: PlotExportOptions): Promise<string> {
+        return (await this.#plotService?.toImage(options)) ?? ''
+    }
+
+    async downloadImage(options?: PlotExportOptions): Promise<void> {
+        await this.#plotService?.downloadImage(options)
+    }
+
+    toCsv(): string {
+        return this.#plotService?.toCsv() ?? ''
+    }
+
+    downloadCsv(filename?: string): void {
+        this.#plotService?.downloadCsv(filename)
+    }
+
+    render() {
+        return html`
+            <div part="base"></div>
+            <slot hidden @slotchange=${this.#handleSlotChange}></slot>
+        `
     }
 }
