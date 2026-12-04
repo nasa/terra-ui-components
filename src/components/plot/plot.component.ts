@@ -236,6 +236,7 @@ export default class TerraPlot extends TerraElement {
     ): void {
         super.attributeChangedCallback(name, oldVal, newVal)
 
+        // Observe lowercased `plottitle` for backwards compatibility with legacy `plotTitle="..."` consumers.
         if (name === 'plottitle' && this.hasUpdated && oldVal !== newVal) {
             void this.#syncPlot()
         }
@@ -340,6 +341,8 @@ export default class TerraPlot extends TerraElement {
             return
         }
 
+        // Screen readers suppress live-region announcements when text does not change; clear and
+        // re-apply on a microtask so repeated identical actions (e.g. Reset View twice) announce.
         if (this.statusMessage === message) {
             this.statusMessage = ''
             queueMicrotask(() => {

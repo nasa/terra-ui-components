@@ -58,6 +58,8 @@ function parseDateTimestamp(value: PlotDatum): number | null {
     }
 
     if (typeof value === 'string') {
+        // Plotly stores date ranges in `_fullLayout` as space-separated timestamps
+        // (`YYYY-MM-DD HH:MM:SS`), which WebKit rejects in `Date.parse` without `'T'`.
         const normalized = /^\d{4}-\d{2}-\d{2} /.test(value)
             ? value.replace(' ', 'T')
             : value
@@ -68,6 +70,10 @@ function parseDateTimestamp(value: PlotDatum): number | null {
     return null
 }
 
+/**
+ * Scales `[start, end]` around its midpoint while keeping the sign of `end - start`,
+ * so reversed axes (e.g., pressure or ocean depth) stay inverted across zoom calls.
+ */
 function scaleAxisRange(
     range: [PlotDatum, PlotDatum],
     factor: number
@@ -95,6 +101,10 @@ function scaleAxisRange(
     return null
 }
 
+/**
+ * Returns true when all visible traces share identical formatted x-values so CSV
+ * export can emit one shared `x` column instead of repeating per-trace `(x)/(y)` pairs.
+ */
 function haveSharedX(traces: PlotTrace[]): boolean {
     if (traces.length <= 1) {
         return true
@@ -113,6 +123,8 @@ function haveSharedX(traces: PlotTrace[]): boolean {
     })
 }
 
+// Scope `aria-pressed` to persistent mode toggles (`dragmode`, `hovermode`, `data-toggle`);
+// one-shot actions (zoom, reset, download) stay unpressed and announce via `onStatus` instead.
 const TOGGLE_ATTRS = new Set(['dragmode', 'hovermode'])
 
 const PART_SELECTORS = [
@@ -165,6 +177,11 @@ function getActionAnnouncement(button: HTMLButtonElement): string | null {
     return label ? `${label} activated` : null
 }
 
+/**
+ * Roving-tabindex fallback for browsers lacking native `focusgroup` (Firefox/Safari).
+ * Keeps the `.modebar` as a single Tab stop and mirrors `focusgroup="toolbar wrap"`,
+ * including RTL horizontal reversal and vertical orientation.
+ */
 function installRovingTabindex(
     modebar: HTMLElement,
     buttons: readonly HTMLButtonElement[]
@@ -454,12 +471,21 @@ export class PlotService {
         }
     }
 
+    /**
+     * Re-applies `part` tokens onto Plotly-managed SVG/modebar nodes after `render()`,
+     * `update()`, or `relayout()` since Plotly recreates those nodes on layout mutations.
+     */
     #syncParts(): void {
         for (const [selector, partName] of PART_SELECTORS) {
             this.#container.querySelector(selector)?.part.add(partName)
         }
     }
 
+    /**
+     * Enriches Plotly's recreated `.modebar` with `role="toolbar"`, `focusgroup` (plus
+     * roving-tabindex fallback), `aria-hidden` icons, `aria-pressed` toggles, and status
+     * callbacks for one-shot buttons, tearing down prior listeners on each re-sync.
+     */
     #syncModebarAccessibility(): void {
         this.#cleanupModebar?.()
         this.#cleanupModebar = null
