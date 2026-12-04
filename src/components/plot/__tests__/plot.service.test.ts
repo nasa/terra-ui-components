@@ -279,6 +279,208 @@ describe('plot.service', () => {
             expect(onClick.calledOnce).to.be.true
         })
     })
-    // describe('imperative trace & view methods', () => {})
-    // describe('export operations', () => {})
+    describe('imperative trace & view methods', () => {
+        it('adds, inspects, removes, and clears traces imperatively', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace({ name: 'T0' })])
+
+            await service.addTrace(makeTrace({ name: 'T1', y: [1, 2, 3] }))
+            await service.addTraces([
+                makeTrace({ name: 'T2', y: [4, 5, 6] }),
+                makeTrace({ name: 'T3', y: [7, 8, 9] }),
+            ])
+
+            expect(service.getTraces()).to.have.lengthOf(4)
+            expect(service.getTrace(1)?.name).to.equal('T1')
+            expect(service.getTrace(99)).to.be.undefined
+
+            await service.removeTrace(1)
+            expect(service.getTraces().map(t => t.name)).to.deep.equal([
+                'T0',
+                'T2',
+                'T3',
+            ])
+
+            await service.clearTraces()
+            expect(service.getTraces()).to.have.lengthOf(0)
+        })
+
+        it('updates trace visibility, restyles properties, and extends trace data', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace({ name: 'Stream' })])
+
+            await service.setTraceVisibility(0, 'legendonly')
+            expect(service.getTrace(0)?.visible).to.equal('legendonly')
+
+            await service.restyle({ name: 'Renamed' }, 0)
+            expect(service.getTrace(0)?.name).to.equal('Renamed')
+
+            await service.extendTraces({ x: [[4, 5]], y: [[40, 50]] }, [0], 4)
+            expect(service.getTrace(0)?.x).to.deep.equal([2, 3, 4, 5])
+            expect(service.getTrace(0)?.y).to.deep.equal([20, 30, 40, 50])
+        })
+
+        it('sets and reads axis ranges and supports zoomIn, zoomOut, resetView, and fitToData', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace()])
+
+            await service.setAxisRange('x', [0, 10])
+            await service.setAxisRange('y', [0, 100])
+            expect(service.getAxisRange('x')).to.deep.equal([0, 10])
+            expect(service.getAxisRange('y')).to.deep.equal([0, 100])
+
+            await service.zoomIn(0.5)
+            expect(service.getAxisRange('x')).to.deep.equal([2.5, 7.5])
+            expect(service.getAxisRange('y')).to.deep.equal([25, 75])
+
+            await service.zoomOut(2)
+            expect(service.getAxisRange('x')).to.deep.equal([0, 10])
+            expect(service.getAxisRange('y')).to.deep.equal([0, 100])
+
+            await service.resetView()
+            const resetX = service.getAxisRange('x')
+            expect(resetX).to.not.be.null
+            expect(resetX![0]).to.be.at.most(1)
+            expect(resetX![1]).to.be.at.least(3)
+
+            await service.setAxisRange('x', [1.5, 2.5])
+            await service.fitToData()
+            const fitX = service.getAxisRange('x')
+            expect(fitX![0]).to.be.at.most(1)
+            expect(fitX![1]).to.be.at.least(3)
+        })
+
+        it('applies partial layout updates via relayout() and resizes via refresh()', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace()])
+
+            await service.relayout({ 'title.text': 'Updated Title' })
+            const layout = (
+                container as unknown as {
+                    layout?: { title?: { text?: string } }
+                }
+            ).layout
+            expect(layout?.title?.text).to.equal('Updated Title')
+
+            expect(() => service?.refresh()).to.not.throw()
+        })
+
+        it('handles imperative calls safely before render() or after destroy()', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+
+            expect(service.getTraces()).to.deep.equal([])
+            expect(service.getTrace(0)).to.be.undefined
+            expect(service.getAxisRange('x')).to.be.null
+            expect(() => service?.refresh()).to.not.throw()
+            await service.addTrace(makeTrace())
+            await service.removeTrace(0)
+            await service.clearTraces()
+            await service.setAxisRange('x', [0, 10])
+            await service.zoomIn()
+            await service.resetView()
+
+            await service.render([makeTrace()])
+            service.destroy()
+
+            expect(service.getTraces()).to.deep.equal([])
+            expect(service.getAxisRange('x')).to.be.null
+            await service.addTrace(makeTrace())
+            await service.restyle({ name: 'Noop' }, 0)
+            await service.relayout({ 'title.text': 'Noop' })
+            expect(() => service?.refresh()).to.not.throw()
+        })
+    })
+    describe('export operations', () => {
+        it('exports the rendered plot as a data URL via toImage()', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace()])
+
+            const pngUrl = await service.toImage()
+            expect(pngUrl).to.match(/^data:image\/png;base64,/)
+
+            const svgUrl = await service.toImage({
+                format: 'svg',
+                width: 400,
+                height: 300,
+            })
+            expect(svgUrl).to.match(/^data:image\/svg\+xml/)
+        })
+
+        it('triggers image download via downloadImage() with defaults and custom options', async () => {
+            const clickStub = sinon.stub(HTMLAnchorElement.prototype, 'click')
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([makeTrace()])
+
+            await service.downloadImage()
+            await service.downloadImage({
+                format: 'png',
+                filename: 'custom-chart',
+                width: 800,
+                height: 600,
+                scale: 2,
+            })
+
+            expect(clickStub.callCount).to.equal(2)
+        })
+
+        it('serializes visible traces via toCsv() with RFC 4180 escaping and ignores hidden traces', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([
+                makeTrace({ name: 'Temp, "Surface"', x: [1, 2], y: [10, 20] }),
+                makeTrace({ name: 'Hidden', visible: false, x: [1, 2], y: [30, 40] }),
+                makeTrace({
+                    name: 'LegendHidden',
+                    visible: 'legendonly',
+                    x: [1, 2],
+                    y: [50, 60],
+                }),
+                makeTrace({ name: 'Humidity', x: [1, 2], y: [65, 70] }),
+            ])
+
+            expect(service.toCsv()).to.equal(
+                'x,"Temp, ""Surface""",Humidity\n1,10,65\n2,20,70'
+            )
+
+            await service.update([
+                makeTrace({ name: 'A', x: [1, 2], y: [10, 20] }),
+                makeTrace({ name: 'B', x: [10, 20], y: [30, 40] }),
+            ])
+
+            expect(service.toCsv()).to.equal(
+                'A (x),A (y),B (x),B (y)\n1,10,10,30\n2,20,20,40'
+            )
+        })
+
+        it('downloads CSV via downloadCsv() and handles export calls safely when uninitialized', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+
+            expect(await service.toImage()).to.equal('')
+            expect(service.toCsv()).to.equal('')
+            await service.downloadImage()
+            service.downloadCsv()
+
+            await service.render([makeTrace({ name: 'Series', x: [1], y: [42] })])
+
+            const createUrlStub = sinon
+                .stub(URL, 'createObjectURL')
+                .returns('blob:terra-csv')
+            const revokeUrlStub = sinon.stub(URL, 'revokeObjectURL')
+            const clickStub = sinon.stub(HTMLAnchorElement.prototype, 'click')
+
+            service.downloadCsv('observations')
+
+            expect(createUrlStub.calledOnce).to.be.true
+            expect(clickStub.calledOnce).to.be.true
+            expect(revokeUrlStub.calledOnceWithExactly('blob:terra-csv')).to.be.true
+        })
+    })
 })

@@ -1,4 +1,5 @@
 import type * as PlotlyTypes from 'plotly.js-dist-min'
+import { downloadCsvFile, escapeCsvCell, serializeCsv } from '../../utilities/csv.js'
 import { isResizeObserverSupported } from '../../utilities/feature.js'
 import { extractRelayoutDetail } from './plot.adapter.js'
 import type {
@@ -37,6 +38,79 @@ interface RawPlotlySelectEvent {
 interface PlotlyEventEmitter {
     on?: (event: string, handler: (payload?: any) => void) => void
     removeListener?: (event: string, handler: (payload?: any) => void) => void
+}
+
+interface PlotlyGraphContainer extends HTMLElement {
+    data?: PlotTrace[]
+    _fullLayout?: Record<string, { range?: [PlotDatum, PlotDatum] }>
+}
+
+const AXIS_MAP: Record<PlotAxisName, string> = {
+    x: 'xaxis',
+    y: 'yaxis',
+    x2: 'xaxis2',
+    y2: 'yaxis2',
+}
+
+function parseDateTimestamp(value: PlotDatum): number | null {
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value.getTime()
+    }
+
+    if (typeof value === 'string') {
+        const normalized = /^\d{4}-\d{2}-\d{2} /.test(value)
+            ? value.replace(' ', 'T')
+            : value
+        const ms = Date.parse(normalized)
+        return Number.isNaN(ms) ? null : ms
+    }
+
+    return null
+}
+
+function scaleAxisRange(
+    range: [PlotDatum, PlotDatum],
+    factor: number
+): [PlotDatum, PlotDatum] | null {
+    const [start, end] = range
+
+    if (typeof start === 'number' && typeof end === 'number') {
+        const center = (start + end) / 2
+        const halfSpan = ((end - start) / 2) * factor
+        return [center - halfSpan, center + halfSpan]
+    }
+
+    const startMs = parseDateTimestamp(start)
+    const endMs = parseDateTimestamp(end)
+
+    if (startMs !== null && endMs !== null) {
+        const center = (startMs + endMs) / 2
+        const halfSpan = ((endMs - startMs) / 2) * factor
+        return [
+            new Date(center - halfSpan).toISOString(),
+            new Date(center + halfSpan).toISOString(),
+        ]
+    }
+
+    return null
+}
+
+function haveSharedX(traces: PlotTrace[]): boolean {
+    if (traces.length <= 1) {
+        return true
+    }
+
+    const refX = traces[0].x ?? []
+    return traces.every(trace => {
+        const currentX = trace.x ?? []
+        if (currentX.length !== refX.length) {
+            return false
+        }
+
+        return currentX.every(
+            (val, index) => escapeCsvCell(val) === escapeCsvCell(refX[index])
+        )
+    })
 }
 
 /**
@@ -118,6 +192,14 @@ export class PlotService {
     constructor(container: HTMLElement, callbacks: PlotServiceCallbacks = {}) {
         this.#container = container
         this.#callbacks = callbacks
+    }
+
+    get #activePlotly(): PlotlyModule | null {
+        if (!this.#isInitialized || this.#isDestroyed || !this.#plotly) {
+            return null
+        }
+
+        return this.#plotly
     }
 
     // -------------------------------------------------------------------------
@@ -354,137 +436,256 @@ export class PlotService {
     /**
      * Appends a single trace (or inserts at `index`) via `Plotly.addTraces`.
      */
-    async addTrace(_trace: PlotTrace, _index?: number): Promise<void> {
-        throw new Error('Not implemented')
+    async addTrace(trace: PlotTrace, index?: number): Promise<void> {
+        const indices = index !== undefined ? [index] : undefined
+        await this.addTraces([trace], indices)
     }
 
     /**
      * Appends multiple traces (optionally at `indices`) via `Plotly.addTraces`.
      */
-    async addTraces(_traces: PlotTrace[], _indices?: number[]): Promise<void> {
-        throw new Error('Not implemented')
+    async addTraces(traces: PlotTrace[], indices?: number[]): Promise<void> {
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const plotlyData = traces as unknown as PlotlyTypes.Data[]
+        if (indices !== undefined) {
+            await plotly.addTraces(this.#container, plotlyData, indices)
+
+            return
+        }
+
+        await plotly.addTraces(this.#container, plotlyData)
     }
 
     /**
      * Removes the trace at `index` via `Plotly.deleteTraces`.
      */
-    async removeTrace(_index: number): Promise<void> {
-        throw new Error('Not implemented')
+    async removeTrace(index: number): Promise<void> {
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const traceCount = this.getTraces().length
+        if (index < 0 || index >= traceCount) {
+            return
+        }
+
+        await plotly.deleteTraces(this.#container, index)
     }
 
     /**
      * Removes all traces from the plot via `Plotly.deleteTraces`.
      */
     async clearTraces(): Promise<void> {
-        throw new Error('Not implemented')
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const traceCount = this.getTraces().length
+        if (traceCount === 0) {
+            return
+        }
+
+        const indices = Array.from({ length: traceCount }, (_, index) => index)
+        await plotly.deleteTraces(this.#container, indices)
     }
 
     /**
      * Returns the live trace at `index` (from `container.data`), or `undefined`.
      */
-    getTrace(_index: number): PlotTrace | undefined {
-        throw new Error('Not implemented')
+    getTrace(index: number): PlotTrace | undefined {
+        return this.getTraces()[index]
     }
 
     /**
      * Returns all live traces currently rendered in the container (or `[]` if uninitialized).
      */
     getTraces(): PlotTrace[] {
-        throw new Error('Not implemented')
+        if (!this.#activePlotly) {
+            return []
+        }
+
+        const graphContainer = this.#container as PlotlyGraphContainer
+        return graphContainer.data ?? []
     }
 
     /**
      * Toggles a single trace's visibility (`true`, `false`, or `'legendonly'`) via `restyle`.
      */
     async setTraceVisibility(
-        _index: number,
-        _visible: boolean | 'legendonly'
+        index: number,
+        visible: boolean | 'legendonly'
     ): Promise<void> {
-        throw new Error('Not implemented')
+        await this.restyle({ visible }, index)
     }
 
     /**
      * Updates trace styling/data properties in place via `Plotly.restyle`.
      */
     async restyle(
-        _update: Record<string, unknown>,
-        _traceIndices?: number | number[]
+        update: Record<string, unknown>,
+        traceIndices?: number | number[]
     ): Promise<void> {
-        throw new Error('Not implemented')
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const plotlyUpdate = update as unknown as PlotlyTypes.Data
+        if (traceIndices !== undefined) {
+            await plotly.restyle(this.#container, plotlyUpdate, traceIndices)
+            return
+        }
+
+        await plotly.restyle(this.#container, plotlyUpdate)
     }
 
     /**
      * Streams additional points onto existing traces via `Plotly.extendTraces`.
      */
     async extendTraces(
-        _update: { x?: PlotDatum[][]; y?: PlotDatum[][] },
-        _traceIndices: number[],
-        _maxPoints?: number
+        update: { x?: PlotDatum[][]; y?: PlotDatum[][] },
+        traceIndices: number[],
+        maxPoints?: number
     ): Promise<void> {
-        throw new Error('Not implemented')
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const plotlyUpdate = update as unknown as PlotlyTypes.Data
+        if (maxPoints !== undefined) {
+            await plotly.extendTraces(
+                this.#container,
+                plotlyUpdate,
+                traceIndices,
+                maxPoints
+            )
+            return
+        }
+
+        await plotly.extendTraces(this.#container, plotlyUpdate, traceIndices)
     }
 
     /**
      * Sets an explicit `[start, end]` range on `axis` via `Plotly.relayout`.
-     *
-     * Scratch notes:
-     * - Map `'x' -> 'xaxis'`, `'y' -> 'yaxis'`, `'x2' -> 'xaxis2'`, `'y2' -> 'yaxis2'`.
-     * - Call `relayout({ [`${plotlyAxis}.range`]: range, [`${plotlyAxis}.autorange`]: false })`.
      */
     async setAxisRange(
-        _axis: PlotAxisName,
-        _range: [PlotDatum, PlotDatum]
+        axis: PlotAxisName,
+        range: [PlotDatum, PlotDatum]
     ): Promise<void> {
-        throw new Error('Not implemented')
+        const plotlyAxis = AXIS_MAP[axis]
+        await this.relayout({
+            [`${plotlyAxis}.range`]: range,
+            [`${plotlyAxis}.autorange`]: false,
+        })
     }
 
     /**
      * Reads the resolved `[start, end]` range for `axis` from `_fullLayout`, or `null`.
      */
-    getAxisRange(_axis: PlotAxisName): [PlotDatum, PlotDatum] | null {
-        throw new Error('Not implemented')
+    getAxisRange(axis: PlotAxisName): [PlotDatum, PlotDatum] | null {
+        if (!this.#activePlotly) {
+            return null
+        }
+
+        const graphContainer = this.#container as PlotlyGraphContainer
+        const range = graphContainer._fullLayout?.[AXIS_MAP[axis]]?.range
+
+        if (!range || range.length < 2) {
+            return null
+        }
+
+        return [range[0], range[1]]
+    }
+
+    async #zoomBy(factor: number): Promise<void> {
+        if (!this.#activePlotly) {
+            return
+        }
+
+        const update: Record<string, unknown> = {}
+
+        for (const axis of ['x', 'y'] as const) {
+            const currentRange = this.getAxisRange(axis)
+            if (!currentRange) {
+                continue
+            }
+
+            const scaledRange = scaleAxisRange(currentRange, factor)
+            if (scaledRange) {
+                const plotlyAxis = AXIS_MAP[axis]
+                update[`${plotlyAxis}.range`] = scaledRange
+                update[`${plotlyAxis}.autorange`] = false
+            }
+        }
+
+        if (Object.keys(update).length > 0) {
+            await this.relayout(update)
+        }
     }
 
     /**
      * Zooms in around the current x/y axis centers by `factor` (default `0.5`).
      */
-    async zoomIn(_factor?: number): Promise<void> {
-        throw new Error('Not implemented')
+    async zoomIn(factor = 0.5): Promise<void> {
+        await this.#zoomBy(factor)
     }
 
     /**
      * Zooms out around the current x/y axis centers by `factor` (default `2`).
      */
-    async zoomOut(_factor?: number): Promise<void> {
-        throw new Error('Not implemented')
+    async zoomOut(factor = 2): Promise<void> {
+        await this.#zoomBy(factor)
     }
 
     /**
      * Resets x and y axes back to autorange (`xaxis.autorange: true`, `yaxis.autorange: true`).
      */
     async resetView(): Promise<void> {
-        throw new Error('Not implemented')
+        await this.relayout({
+            'xaxis.autorange': true,
+            'yaxis.autorange': true,
+        })
     }
 
     /**
      * Fits axes to the rendered data (alias for autorange reset).
      */
     async fitToData(): Promise<void> {
-        throw new Error('Not implemented')
+        await this.resetView()
     }
 
     /**
      * Applies partial layout updates in place via `Plotly.relayout`.
      */
-    async relayout(_update: Record<string, unknown>): Promise<void> {
-        throw new Error('Not implemented')
+    async relayout(update: Record<string, unknown>): Promise<void> {
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        await plotly.relayout(this.#container, update as Partial<PlotlyTypes.Layout>)
     }
 
     /**
      * Forces Plotly to recompute container dimensions via `Plotly.Plots.resize`.
      */
     refresh(): void {
-        throw new Error('Not implemented')
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const { width, height } = this.#container.getBoundingClientRect()
+        if (width > 0 && height > 0) {
+            plotly.Plots.resize(this.#container)
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -494,28 +695,102 @@ export class PlotService {
     /**
      * Renders the current plot to a data URL string via `Plotly.toImage`.
      */
-    async toImage(_options?: PlotExportOptions): Promise<string> {
-        throw new Error('Not implemented')
+    async toImage(options?: PlotExportOptions): Promise<string> {
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return ''
+        }
+
+        const exportOptions: PlotlyTypes.ToImgopts = {
+            format: options?.format ?? 'png',
+            ...(options?.width !== undefined && { width: options.width }),
+            ...(options?.height !== undefined && { height: options.height }),
+            ...(options?.scale !== undefined && { scale: options.scale }),
+        }
+
+        return plotly.toImage(this.#container, exportOptions)
     }
 
     /**
      * Triggers a browser download of the current plot image via `Plotly.downloadImage`.
      */
-    async downloadImage(_options?: PlotExportOptions): Promise<void> {
-        throw new Error('Not implemented')
+    async downloadImage(options?: PlotExportOptions): Promise<void> {
+        const plotly = this.#activePlotly
+        if (!plotly) {
+            return
+        }
+
+        const downloadOptions: PlotlyTypes.DownloadImgopts = {
+            format: options?.format ?? 'png',
+            filename: options?.filename ?? 'terra-plot',
+            ...(options?.width !== undefined && { width: options.width }),
+            ...(options?.height !== undefined && { height: options.height }),
+            ...(options?.scale !== undefined && { scale: options.scale }),
+        }
+
+        await plotly.downloadImage(this.#container, downloadOptions)
     }
 
     /**
      * Serializes visible trace x/y series into a CSV string with escaped headers/cells.
      */
     toCsv(): string {
-        throw new Error('Not implemented')
+        const visibleTraces = this.getTraces().filter(
+            trace => trace.visible !== false && trace.visible !== 'legendonly'
+        )
+
+        if (visibleTraces.length === 0) {
+            return ''
+        }
+
+        const traceLabel = (trace: PlotTrace, index: number) =>
+            trace.name?.trim() || `Trace ${index + 1}`
+
+        if (haveSharedX(visibleTraces)) {
+            const headers = [
+                'x',
+                ...visibleTraces.map((trace, index) => traceLabel(trace, index)),
+            ]
+            const rowCount = Math.max(
+                visibleTraces[0].x?.length ?? 0,
+                ...visibleTraces.map(trace => trace.y?.length ?? 0)
+            )
+            const rows: unknown[][] = []
+
+            for (let row = 0; row < rowCount; row += 1) {
+                rows.push([
+                    visibleTraces[0].x?.[row],
+                    ...visibleTraces.map(trace => trace.y?.[row]),
+                ])
+            }
+
+            return serializeCsv(headers, rows)
+        }
+
+        const headers = visibleTraces.flatMap((trace, index) => {
+            const label = traceLabel(trace, index)
+            return [`${label} (x)`, `${label} (y)`]
+        })
+        const rowCount = Math.max(
+            ...visibleTraces.map(trace =>
+                Math.max(trace.x?.length ?? 0, trace.y?.length ?? 0)
+            )
+        )
+        const rows: unknown[][] = []
+
+        for (let row = 0; row < rowCount; row += 1) {
+            rows.push(
+                visibleTraces.flatMap(trace => [trace.x?.[row], trace.y?.[row]])
+            )
+        }
+
+        return serializeCsv(headers, rows)
     }
 
     /**
      * Triggers a browser download of `toCsv()` as a `.csv` file.
      */
-    downloadCsv(_filename?: string): void {
-        throw new Error('Not implemented')
+    downloadCsv(filename = 'terra-plot.csv'): void {
+        downloadCsvFile(this.toCsv(), filename)
     }
 }
