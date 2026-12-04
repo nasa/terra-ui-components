@@ -147,7 +147,7 @@ Choose modebar tools declaratively with `tools`, listen for `terra-plot-*` event
     <terra-button id="btn-png">Download PNG</terra-button>
     <terra-button id="btn-csv">Download CSV</terra-button>
 </div>
-<pre id="event-log" style="margin-top: 0.5rem; font-size: 0.85rem;"></pre>
+<pre id="event-log" style="margin-top: 0.5rem; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
 
 <script>
     const plot = document.getElementById('interactive-plot')
