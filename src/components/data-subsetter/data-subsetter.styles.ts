@@ -630,6 +630,20 @@ export default css`
         flex: none;
     }
 
+    .show-collection-search-icon {
+        color: var(--terra-text-default, #666);
+        width: 22px;
+        height: 22px;
+        margin-left: 0.5em;
+        flex: none;
+    }
+
+    .hide-collection-search-icon {
+        color: var(--terra-text-default, #666);
+        width: 22px;
+        height: 22px;
+    }
+
     .icon-scissors {
         width: 16px;
         height: 16px;

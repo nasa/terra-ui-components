@@ -57,6 +57,7 @@ import TerraSlider from '../slider/slider.component.js'
 import TerraSpatialPicker from '../spatial-picker/spatial-picker.component.js'
 import styles from './data-subsetter.styles.js'
 import { getNotebook } from './notebooks/subsetter-notebook.js'
+//import button from '../button/button.js'
 
 const defaultOutputFormat: ConfiguredOutputFormat = {
     key: OUTPUT_MIME_TYPES['NETCDF-4'],
@@ -139,6 +140,9 @@ export default class TerraDataSubsetter extends AuthMixin(
         attribute: 'read-constraints-from-url',
     })
     readConstraintsFromUrl?: boolean = false
+
+    @property({ reflect: true, attribute: 'last-collection-entry-id', converter: undefinedStringConverter })
+    lastCollectionEntryId?: string
 
     @property({ reflect: true, type: Boolean, attribute: 'show-history-panel' })
     showHistoryPanel?: boolean = true
@@ -325,6 +329,8 @@ export default class TerraDataSubsetter extends AuthMixin(
     collectionEntryIdChanged() {
         if (!this.collectionEntryId) {
             this.showCollectionSearch = true
+        } else {
+            this.showCollectionSearch = false
         }
     }
 
@@ -474,14 +480,14 @@ export default class TerraDataSubsetter extends AuthMixin(
      * once a collection is known — otherwise we fall through to the collection
      * search UI in #renderSubsetOptions().
      */
-    #hasSelectedCollection() {
-        return !!(
-            this.collectionEntryId ||
-            this.shortName ||
-            this.version ||
-            this.collectionWithServices
-        )
-    }
+    //#hasSelectedCollection() {
+    //    return !!(
+    //        this.collectionEntryId ||
+    //        this.shortName ||
+    //        this.version ||
+    //        this.collectionWithServices
+    //    )
+    //}
 
     /* Instead of rendering the svg separately in three places, render it once here and reuse it. */
     #getDownloadIcon() {
@@ -492,6 +498,43 @@ export default class TerraDataSubsetter extends AuthMixin(
                 d="M12 2.25a.75.75 0 0 1 .75.75v11.69l3.22-3.22a.75.75 0 1 1 1.06 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-4.5-4.5a.75.75 0 1 1 1.06-1.06l3.22 3.22V3a.75.75 0 0 1 .75-.75Zm-9 13.5a.75.75 0 0 1 .75.75v2.25a1.5 1.5 0 0 0 1.5 1.5h13.5a1.5 1.5 0 0 0 1.5-1.5V16.5a.75.75 0 0 1 1.5 0v2.25a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V16.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" />
             </svg>
         `
+    }
+
+    #getCollectionSearchIcon(): ReturnType<typeof html> | undefined {
+        if (this.collectionWithServices?.collection?.EntryTitle) {
+            return html`
+                <terra-button 
+                    circle 
+                    variant="text"
+                    @click=${() => this.#showCollectionSearchForm()} 
+                    title="Pick a different collection">
+                    <slot name="label">
+                        <svg xmlns="http://www.w3.org/2000/svg" 
+                            viewBox="0 0 24 24" 
+                            class="show-collection-search-icon"
+                            fill="currentColor"
+                            style="margin-top: -2px;"
+                            >
+                            <path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd" />
+                        </svg>
+                    </slot>
+                </terra-button>
+            `
+        }
+        return undefined
+    }
+
+    #showCollectionSearchForm() {
+        this.lastCollectionEntryId = this.collectionEntryId
+        this.collectionEntryId = undefined
+        this.shortName = undefined
+        this.version = undefined
+        this.showCollectionSearch = true
+    }
+
+    #hideCollectionSearchForm() {
+        this.collectionEntryId = this.lastCollectionEntryId
+        this.showCollectionSearch = false
     }
 
     render() {
@@ -523,6 +566,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                 <h1>
                                                     ${this.#getDownloadIcon()}
                                                     ${title}
+                                                    ${this.#getCollectionSearchIcon()}
                                                 </h1>
 
                                                 ${
@@ -614,6 +658,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                     >
                         ${this.#getDownloadIcon()}
                         ${title}
+                        ${this.#getCollectionSearchIcon()}
                     </span>
                     ${
                         showMinimizeButton
@@ -642,6 +687,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                     <h1>
                         ${this.#getDownloadIcon()}
                         ${title}
+                        ${this.#getCollectionSearchIcon()}
                     </h1>
 
                     ${
@@ -814,6 +860,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                   </svg>
                                                   Earthdata Download
                                               </terra-menu-item>
+                                            
                                           </terra-menu>
                                       </terra-dropdown>
 
@@ -1176,7 +1223,24 @@ export default class TerraDataSubsetter extends AuthMixin(
         const searchLoading = this.#collectionSearchController.result?.isFetching
 
         return html`
-            <h2 class="section-title">Pick a collection</h2>
+            <h2 class="section-title">
+                Pick a collection
+                ${this.lastCollectionEntryId && this.showCollectionSearch
+                    ? html` 
+                        <terra-button
+                            variant="text"
+                            @click=${() => this.#hideCollectionSearchForm()}
+                            title="Close collection search"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" 
+                                viewBox="0 0 24 24" fill="currentColor" 
+                                class="hide-collection-search-icon">
+                                <path fill-rule="evenodd" d="M5.47 5.47a.75.75 0 0 1 1.06 0L12 10.94l5.47-5.47a.75.75 0 1 1 1.06 1.06L13.06 12l5.47 5.47a.75.75 0 1 1-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 0 1-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                            </svg>
+                        </terra-button>
+                    ` : nothing
+                }
+            </h2>
 
             <div class="search-container-mini">
                 <terra-input
