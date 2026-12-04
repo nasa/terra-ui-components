@@ -165,6 +165,74 @@ function getActionAnnouncement(button: HTMLButtonElement): string | null {
     return label ? `${label} activated` : null
 }
 
+function installRovingTabindex(
+    modebar: HTMLElement,
+    buttons: readonly HTMLButtonElement[]
+): () => void {
+    const activeIndex = Math.max(
+        0,
+        buttons.findIndex(button => button.tabIndex === 0)
+    )
+    const setActiveButton = (target: HTMLButtonElement) => {
+        for (const button of buttons) {
+            button.tabIndex = button === target ? 0 : -1
+        }
+    }
+
+    setActiveButton(buttons[activeIndex])
+
+    const handleFocusIn = (event: FocusEvent) => {
+        const target = (event.target as Element | null)?.closest<HTMLButtonElement>(
+            '.modebar-btn'
+        )
+        if (target && buttons.includes(target)) {
+            setActiveButton(target)
+        }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+        const target = (event.target as Element | null)?.closest<HTMLButtonElement>(
+            '.modebar-btn'
+        )
+        const currentIndex = target ? buttons.indexOf(target) : -1
+        if (currentIndex === -1) {
+            return
+        }
+
+        const vertical = modebar.getAttribute('aria-orientation') === 'vertical'
+        const rtl = getComputedStyle(modebar).direction === 'rtl'
+        const steps: Record<string, number> = vertical
+            ? { ArrowDown: 1, ArrowUp: -1 }
+            : { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }
+
+        let nextIndex: number | null = null
+        if (event.key in steps) {
+            nextIndex =
+                (currentIndex + steps[event.key] + buttons.length) % buttons.length
+        } else if (event.key === 'Home') {
+            nextIndex = 0
+        } else if (event.key === 'End') {
+            nextIndex = buttons.length - 1
+        }
+
+        if (nextIndex === null) {
+            return
+        }
+
+        event.preventDefault()
+        setActiveButton(buttons[nextIndex])
+        buttons[nextIndex].focus()
+    }
+
+    modebar.addEventListener('focusin', handleFocusIn)
+    modebar.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+        modebar.removeEventListener('focusin', handleFocusIn)
+        modebar.removeEventListener('keydown', handleKeyDown)
+    }
+}
+
 /**
  * Callbacks invoked by `PlotService` in response to lifecycle and user interactions.
  * Keeps Plotly event plumbing inside the service while letting the host component emit
@@ -200,7 +268,7 @@ export class PlotService {
     #container: HTMLElement
     #isDestroyed = false
     #isInitialized = false
-    #listenersAttached = false
+    #hasListeners = false
     #plotly: PlotlyModule | null = null
     #resizeObserver: ResizeObserver | null = null
 
@@ -456,75 +524,7 @@ export class PlotService {
         cleanups.push(() => modebar.removeEventListener('click', handleClick))
 
         if (!('focusGroup' in HTMLElement.prototype)) {
-            const activeIndex = Math.max(
-                0,
-                buttons.findIndex(button => button.tabIndex === 0)
-            )
-            buttons.forEach((button, index) => {
-                button.tabIndex = index === activeIndex ? 0 : -1
-            })
-
-            const handleFocusIn = (event: FocusEvent) => {
-                const target = (
-                    event.target as Element | null
-                )?.closest<HTMLButtonElement>('.modebar-btn')
-                if (!target || !buttons.includes(target)) {
-                    return
-                }
-
-                for (const button of buttons) {
-                    button.tabIndex = button === target ? 0 : -1
-                }
-            }
-
-            const handleKeyDown = (event: KeyboardEvent) => {
-                const target = (
-                    event.target as Element | null
-                )?.closest<HTMLButtonElement>('.modebar-btn')
-                if (!target) {
-                    return
-                }
-
-                const currentIndex = buttons.indexOf(target)
-                if (currentIndex === -1) {
-                    return
-                }
-
-                const vertical =
-                    modebar.getAttribute('aria-orientation') === 'vertical'
-                const rtl = getComputedStyle(modebar).direction === 'rtl'
-                const steps: Record<string, number> = vertical
-                    ? { ArrowDown: 1, ArrowUp: -1 }
-                    : { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }
-
-                let nextIndex: number | null = null
-                if (event.key in steps) {
-                    nextIndex =
-                        (currentIndex + steps[event.key] + buttons.length) %
-                        buttons.length
-                } else if (event.key === 'Home') {
-                    nextIndex = 0
-                } else if (event.key === 'End') {
-                    nextIndex = buttons.length - 1
-                }
-
-                if (nextIndex === null) {
-                    return
-                }
-
-                event.preventDefault()
-                for (let i = 0; i < buttons.length; i += 1) {
-                    buttons[i].tabIndex = i === nextIndex ? 0 : -1
-                }
-                buttons[nextIndex].focus()
-            }
-
-            modebar.addEventListener('focusin', handleFocusIn)
-            modebar.addEventListener('keydown', handleKeyDown)
-            cleanups.push(() => {
-                modebar.removeEventListener('focusin', handleFocusIn)
-                modebar.removeEventListener('keydown', handleKeyDown)
-            })
+            cleanups.push(installRovingTabindex(modebar, buttons))
         }
 
         this.#cleanupModebar = () => {
@@ -593,7 +593,7 @@ export class PlotService {
      * Subscribes once to Plotly's EventEmitter-style hooks on `this.#container`.
      */
     #attachEventListeners(): void {
-        if (this.#listenersAttached) {
+        if (this.#hasListeners) {
             return
         }
 
@@ -602,14 +602,14 @@ export class PlotService {
         emitter.on?.('plotly_click', this.#handleClick)
         emitter.on?.('plotly_hover', this.#handleHover)
         emitter.on?.('plotly_selected', this.#handleSelected)
-        this.#listenersAttached = true
+        this.#hasListeners = true
     }
 
     /**
      * Removes Plotly event listeners from `this.#container` when tearing down.
      */
     #detachEventListeners(): void {
-        if (!this.#listenersAttached) {
+        if (!this.#hasListeners) {
             return
         }
 
@@ -618,7 +618,7 @@ export class PlotService {
         emitter.removeListener?.('plotly_click', this.#handleClick)
         emitter.removeListener?.('plotly_hover', this.#handleHover)
         emitter.removeListener?.('plotly_selected', this.#handleSelected)
-        this.#listenersAttached = false
+        this.#hasListeners = false
     }
 
     /**
