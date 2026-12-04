@@ -303,4 +303,154 @@ describe('<terra-plot>', () => {
             expect(el.getTraces()).to.have.lengthOf(0)
         })
     })
+
+    describe('accessibility', () => {
+        it('sets role="figure" and derives aria-label from accessible-label, plot-title, or default', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    plot-title="Monthly Anomaly"
+                    .data=${[makeTrace()]}
+                ></terra-plot>`
+            )
+            await waitForPlotReady(el)
+            await el.updateComplete
+
+            expect(el.base.getAttribute('role')).to.equal('figure')
+            expect(el.base.getAttribute('aria-label')).to.equal('Monthly Anomaly')
+
+            el.accessibleLabel = 'Custom chart summary'
+            await el.updateComplete
+            expect(el.base.getAttribute('aria-label')).to.equal(
+                'Custom chart summary'
+            )
+
+            const emptyEl = await fixture<TerraPlot>(html`<terra-plot></terra-plot>`)
+            expect(emptyEl.base.getAttribute('aria-label')).to.equal(
+                'Interactive plot'
+            )
+        })
+
+        it('enhances modebar with toolbar semantics, aria-hidden SVGs, and aria-pressed toggles', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    tools="pan, box-zoom, reset-view, download"
+                    .data=${[makeTrace()]}
+                ></terra-plot>`
+            )
+            await waitForPlotReady(el)
+
+            const modebar = el.shadowRoot?.querySelector('.modebar')
+            expect(modebar?.getAttribute('role')).to.equal('toolbar')
+            expect(modebar?.getAttribute('aria-label')).to.equal('Plot controls')
+            expect(modebar?.getAttribute('focusgroup')).to.equal('toolbar wrap')
+
+            const groups = el.shadowRoot?.querySelectorAll('.modebar-group') ?? []
+            expect(groups.length).to.be.greaterThan(0)
+            for (const group of groups) {
+                expect(group.getAttribute('role')).to.equal('group')
+            }
+
+            const svgs = el.shadowRoot?.querySelectorAll('.modebar-btn svg') ?? []
+            expect(svgs.length).to.be.greaterThan(0)
+            for (const svg of svgs) {
+                expect(svg.getAttribute('aria-hidden')).to.equal('true')
+            }
+
+            const panBtn = el.shadowRoot?.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-val="pan"]'
+            )
+            const zoomBtn = el.shadowRoot?.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-val="zoom"]'
+            )
+            const downloadBtn = el.shadowRoot?.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-title*="Download"]'
+            )
+
+            expect(panBtn?.hasAttribute('aria-pressed')).to.be.true
+            expect(zoomBtn?.hasAttribute('aria-pressed')).to.be.true
+            expect(downloadBtn?.hasAttribute('aria-pressed')).to.be.false
+
+            panBtn?.click()
+            expect(panBtn?.getAttribute('aria-pressed')).to.equal('true')
+            expect(zoomBtn?.getAttribute('aria-pressed')).to.equal('false')
+
+            await expect(el).to.be.accessible()
+        })
+
+        it('supports roving tabindex and arrow/Home/End keyboard navigation when focusGroup is unsupported', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    tools="pan, box-zoom, download"
+                    .data=${[makeTrace()]}
+                ></terra-plot>`
+            )
+            await waitForPlotReady(el)
+
+            const buttons = Array.from(
+                el.shadowRoot?.querySelectorAll<HTMLButtonElement>('.modebar-btn') ??
+                    []
+            )
+            expect(buttons.length).to.be.at.least(3)
+
+            if (!('focusGroup' in HTMLElement.prototype)) {
+                expect(buttons[0].tabIndex).to.equal(0)
+                expect(buttons[1].tabIndex).to.equal(-1)
+
+                const sendKey = (key: string) => {
+                    const active =
+                        (el.shadowRoot?.activeElement as HTMLElement | null) ??
+                        buttons[0]
+                    active.dispatchEvent(
+                        new KeyboardEvent('keydown', {
+                            key,
+                            bubbles: true,
+                            composed: true,
+                        })
+                    )
+                }
+
+                buttons[0].focus()
+                sendKey('ArrowRight')
+                expect(buttons[1].tabIndex).to.equal(0)
+                expect(buttons[0].tabIndex).to.equal(-1)
+
+                sendKey('End')
+                expect(buttons[buttons.length - 1].tabIndex).to.equal(0)
+
+                sendKey('Home')
+                expect(buttons[0].tabIndex).to.equal(0)
+
+                sendKey('ArrowLeft')
+                expect(buttons[buttons.length - 1].tabIndex).to.equal(0)
+            }
+        })
+
+        it('announces silent toolbar and imperative export/reset actions in a status live region', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    tools="pan, reset-view"
+                    .data=${[makeTrace({ name: 'Series' })]}
+                ></terra-plot>`
+            )
+            await waitForPlotReady(el)
+
+            const status = el.shadowRoot?.querySelector('[role="status"]')
+            expect(status).to.exist
+
+            const resetBtn = el.shadowRoot?.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-attr="zoom"][data-val="reset"]'
+            )
+            resetBtn?.click()
+            await el.updateComplete
+            expect(status?.textContent?.trim()).to.equal('Plot view reset')
+
+            sinon.stub(URL, 'createObjectURL').returns('blob:a11y-csv')
+            sinon.stub(URL, 'revokeObjectURL')
+            sinon.stub(HTMLAnchorElement.prototype, 'click')
+
+            el.downloadCsv('a11y-export')
+            await el.updateComplete
+            expect(status?.textContent?.trim()).to.equal('Downloading plot CSV')
+        })
+    })
 })

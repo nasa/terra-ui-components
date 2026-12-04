@@ -113,6 +113,50 @@ function haveSharedX(traces: PlotTrace[]): boolean {
     })
 }
 
+const TOGGLE_ATTRS = new Set(['dragmode', 'hovermode'])
+
+const ACTION_ANNOUNCEMENTS: Record<string, string> = {
+    'zoom:in': 'Zoomed in',
+    'zoom:out': 'Zoomed out',
+    'zoom:auto': 'Plot scaled to data',
+    'zoom:reset': 'Plot view reset',
+}
+
+function isToggleButton(button: HTMLButtonElement): boolean {
+    const dataAttr = button.getAttribute('data-attr') ?? ''
+    return TOGGLE_ATTRS.has(dataAttr) || button.getAttribute('data-toggle') === 'true'
+}
+
+function syncPressedStates(buttons: readonly HTMLButtonElement[]): void {
+    for (const button of buttons) {
+        if (isToggleButton(button)) {
+            button.setAttribute(
+                'aria-pressed',
+                button.classList.contains('active') ? 'true' : 'false'
+            )
+        }
+    }
+}
+
+function getActionAnnouncement(button: HTMLButtonElement): string | null {
+    if (isToggleButton(button)) {
+        return null
+    }
+
+    const attr = button.getAttribute('data-attr')
+    const val = button.getAttribute('data-val')
+    if (attr && val) {
+        const mapped = ACTION_ANNOUNCEMENTS[`${attr}:${val}`]
+        if (mapped) {
+            return mapped
+        }
+    }
+
+    const label =
+        button.getAttribute('aria-label') ?? button.getAttribute('data-title')
+    return label ? `${label} activated` : null
+}
+
 /**
  * Callbacks invoked by `PlotService` in response to lifecycle and user interactions.
  * Keeps Plotly event plumbing inside the service while letting the host component emit
@@ -124,6 +168,7 @@ export interface PlotServiceCallbacks {
     onClick?: (detail: TerraPlotPointEventDetail) => void
     onHover?: (detail: TerraPlotPointEventDetail) => void
     onSelect?: (detail: TerraPlotSelectDetail) => void
+    onStatus?: (message: string) => void
 }
 
 let plotlyPromise: Promise<PlotlyModule> | null = null
@@ -143,6 +188,7 @@ export function isPlotlyLoaded(): boolean {
  */
 export class PlotService {
     #callbacks: PlotServiceCallbacks
+    #cleanupModebar: (() => void) | null = null
     #container: HTMLElement
     #isDestroyed = false
     #isInitialized = false
@@ -298,6 +344,7 @@ export class PlotService {
         this.#isInitialized = true
         this.#attachEventListeners()
         this.#setupResizeObserver()
+        this.#syncModebarAccessibility()
         this.#callbacks.onReady?.({ traceCount: traces.length })
     }
 
@@ -323,6 +370,152 @@ export class PlotService {
             layout as Partial<PlotlyTypes.Layout>,
             config as Partial<PlotlyTypes.Config>
         )
+
+        if (!this.#isDestroyed) {
+            this.#syncModebarAccessibility()
+        }
+    }
+
+    #syncModebarAccessibility(): void {
+        this.#cleanupModebar?.()
+        this.#cleanupModebar = null
+
+        const modebar = this.#container.querySelector<HTMLElement>('.modebar')
+        if (!modebar) {
+            return
+        }
+
+        const isVertical = modebar.classList.contains('vertical')
+        modebar.setAttribute('role', 'toolbar')
+        if (!modebar.hasAttribute('aria-label')) {
+            modebar.setAttribute('aria-label', 'Plot controls')
+        }
+        if (isVertical) {
+            modebar.setAttribute('aria-orientation', 'vertical')
+        } else {
+            modebar.removeAttribute('aria-orientation')
+        }
+        modebar.setAttribute(
+            'focusgroup',
+            isVertical ? 'toolbar wrap block' : 'toolbar wrap'
+        )
+
+        for (const group of modebar.querySelectorAll<HTMLElement>('.modebar-group')) {
+            group.setAttribute('role', 'group')
+        }
+
+        const buttons = Array.from(
+            modebar.querySelectorAll<HTMLButtonElement>('.modebar-btn')
+        )
+        if (buttons.length === 0) {
+            return
+        }
+
+        for (const button of buttons) {
+            for (const svg of button.querySelectorAll('svg')) {
+                svg.setAttribute('aria-hidden', 'true')
+                svg.setAttribute('focusable', 'false')
+            }
+        }
+
+        syncPressedStates(buttons)
+
+        const cleanups: Array<() => void> = []
+
+        const handleClick = (event: Event) => {
+            const target = (
+                event.target as Element | null
+            )?.closest<HTMLButtonElement>('.modebar-btn')
+            if (!target || !modebar.contains(target)) {
+                return
+            }
+
+            syncPressedStates(buttons)
+            const announcement = getActionAnnouncement(target)
+            if (announcement) {
+                this.#callbacks.onStatus?.(announcement)
+            }
+        }
+        modebar.addEventListener('click', handleClick)
+        cleanups.push(() => modebar.removeEventListener('click', handleClick))
+
+        if (!('focusGroup' in HTMLElement.prototype)) {
+            const activeIndex = Math.max(
+                0,
+                buttons.findIndex(button => button.tabIndex === 0)
+            )
+            buttons.forEach((button, index) => {
+                button.tabIndex = index === activeIndex ? 0 : -1
+            })
+
+            const handleFocusIn = (event: FocusEvent) => {
+                const target = (
+                    event.target as Element | null
+                )?.closest<HTMLButtonElement>('.modebar-btn')
+                if (!target || !buttons.includes(target)) {
+                    return
+                }
+
+                for (const button of buttons) {
+                    button.tabIndex = button === target ? 0 : -1
+                }
+            }
+
+            const handleKeyDown = (event: KeyboardEvent) => {
+                const target = (
+                    event.target as Element | null
+                )?.closest<HTMLButtonElement>('.modebar-btn')
+                if (!target) {
+                    return
+                }
+
+                const currentIndex = buttons.indexOf(target)
+                if (currentIndex === -1) {
+                    return
+                }
+
+                const vertical =
+                    modebar.getAttribute('aria-orientation') === 'vertical'
+                const rtl = getComputedStyle(modebar).direction === 'rtl'
+                const steps: Record<string, number> = vertical
+                    ? { ArrowDown: 1, ArrowUp: -1 }
+                    : { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }
+
+                let nextIndex: number | null = null
+                if (event.key in steps) {
+                    nextIndex =
+                        (currentIndex + steps[event.key] + buttons.length) %
+                        buttons.length
+                } else if (event.key === 'Home') {
+                    nextIndex = 0
+                } else if (event.key === 'End') {
+                    nextIndex = buttons.length - 1
+                }
+
+                if (nextIndex === null) {
+                    return
+                }
+
+                event.preventDefault()
+                for (let i = 0; i < buttons.length; i += 1) {
+                    buttons[i].tabIndex = i === nextIndex ? 0 : -1
+                }
+                buttons[nextIndex].focus()
+            }
+
+            modebar.addEventListener('focusin', handleFocusIn)
+            modebar.addEventListener('keydown', handleKeyDown)
+            cleanups.push(() => {
+                modebar.removeEventListener('focusin', handleFocusIn)
+                modebar.removeEventListener('keydown', handleKeyDown)
+            })
+        }
+
+        this.#cleanupModebar = () => {
+            for (const cleanup of cleanups) {
+                cleanup()
+            }
+        }
     }
 
     /**
@@ -364,6 +557,9 @@ export class PlotService {
 
         this.#resizeObserver?.disconnect()
         this.#resizeObserver = null
+
+        this.#cleanupModebar?.()
+        this.#cleanupModebar = null
 
         this.#detachEventListeners()
 

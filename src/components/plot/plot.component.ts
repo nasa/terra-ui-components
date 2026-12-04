@@ -1,6 +1,6 @@
 import type { ComplexAttributeConverter, CSSResultGroup } from 'lit'
 import { html } from 'lit'
-import { property, query } from 'lit/decorators.js'
+import { property, query, state } from 'lit/decorators.js'
 import TerraElement from '../../internal/terra-element.js'
 import { watch } from '../../internal/watch.js'
 import componentStyles from '../../styles/component.styles.js'
@@ -160,7 +160,11 @@ export default class TerraPlot extends TerraElement {
     #hasRendered = false
     #lastEmbeddedRaw: string | null = null
     #plotService: PlotService | null = null
+    #resolvedLayoutTitle?: string
     #syncGeneration = 0
+
+    @state()
+    private statusMessage = ''
 
     @query('[part="base"]')
     base!: HTMLElement
@@ -203,6 +207,9 @@ export default class TerraPlot extends TerraElement {
     @property({ type: Boolean, reflect: true })
     fill = false
 
+    @property({ attribute: 'accessible-label' })
+    accessibleLabel?: string
+
     @watch(
         [
             'data',
@@ -241,6 +248,7 @@ export default class TerraPlot extends TerraElement {
             onClick: detail => this.emit('terra-plot-click', { detail }),
             onHover: detail => this.emit('terra-plot-hover', { detail }),
             onSelect: detail => this.emit('terra-plot-select', { detail }),
+            onStatus: message => this.#announce(message),
         })
 
         this.#readEmbeddedConfig()
@@ -306,6 +314,10 @@ export default class TerraPlot extends TerraElement {
         const config = resolvePlotConfig(this.tools, merged.config)
 
         this.#hasRendered = true
+        this.#resolvedLayoutTitle =
+            typeof layout.title === 'string'
+                ? layout.title
+                : (layout.title?.text ?? undefined)
         const syncId = ++this.#syncGeneration
         await this.#plotService.update(traces, layout, config)
 
@@ -314,6 +326,33 @@ export default class TerraPlot extends TerraElement {
         }
 
         this.#syncParts()
+    }
+
+    #getAccessibleLabel(): string {
+        const titleFallback =
+            this.plotTitle ??
+            this.getAttribute('plottitle') ??
+            this.#resolvedLayoutTitle
+
+        return this.accessibleLabel || titleFallback || 'Interactive plot'
+    }
+
+    #announce(message: string): void {
+        if (!message) {
+            return
+        }
+
+        if (this.statusMessage === message) {
+            this.statusMessage = ''
+            queueMicrotask(() => {
+                if (this.isConnected) {
+                    this.statusMessage = message
+                }
+            })
+            return
+        }
+
+        this.statusMessage = message
     }
 
     #syncParts(): void {
@@ -397,10 +436,12 @@ export default class TerraPlot extends TerraElement {
 
     async resetView(): Promise<void> {
         await this.#plotService?.resetView()
+        this.#announce('Plot view reset')
     }
 
     async fitToData(): Promise<void> {
         await this.#plotService?.fitToData()
+        this.#announce('Plot scaled to data')
     }
 
     async relayout(update: Record<string, unknown>): Promise<void> {
@@ -417,6 +458,7 @@ export default class TerraPlot extends TerraElement {
 
     async downloadImage(options?: PlotExportOptions): Promise<void> {
         await this.#plotService?.downloadImage(options)
+        this.#announce('Downloading plot image')
     }
 
     toCsv(): string {
@@ -425,11 +467,22 @@ export default class TerraPlot extends TerraElement {
 
     downloadCsv(filename?: string): void {
         this.#plotService?.downloadCsv(filename)
+        if (this.getTraces().length > 0) {
+            this.#announce('Downloading plot CSV')
+        }
     }
 
     render() {
         return html`
-            <div part="base"></div>
+            <div part="base" role="figure" aria-label=${this.#getAccessibleLabel()}></div>
+            <div
+                class="visually-hidden"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
+                ${this.statusMessage}
+            </div>
             <slot hidden @slotchange=${this.#handleSlotChange}></slot>
         `
     }
