@@ -159,9 +159,11 @@ export default class TerraPlot extends TerraElement {
     #embeddedConfig: PlotEmbeddedConfig | null = null
     #hasRendered = false
     #lastEmbeddedRaw: string | null = null
+    #pendingRender: Promise<void> | null = null
     #plotService: PlotService | null = null
     #resolvedLayoutTitle?: string
     #syncGeneration = 0
+    #traceQueue: Promise<void> = Promise.resolve()
 
     @state()
     private statusMessage = ''
@@ -332,11 +334,26 @@ export default class TerraPlot extends TerraElement {
                 ? layout.title
                 : (layout.title?.text ?? undefined)
         const syncId = ++this.#syncGeneration
-        await this.#plotService.update(traces, layout, config)
+        const renderPromise = this.#plotService.update(traces, layout, config)
+        this.#pendingRender = renderPromise
+
+        try {
+            await renderPromise
+        } finally {
+            if (this.#pendingRender === renderPromise) {
+                this.#pendingRender = null
+            }
+        }
 
         if (syncId !== this.#syncGeneration || !this.isConnected) {
             return
         }
+    }
+
+    #enqueueTraceOp(op: () => Promise<void>): Promise<void> {
+        const next = this.#traceQueue.then(op, op)
+        this.#traceQueue = next.catch(() => {})
+        return next
     }
 
     #getAccessibleLabel(): string {
@@ -373,36 +390,70 @@ export default class TerraPlot extends TerraElement {
     }
 
     async addTraces(traces: PlotTrace[], indices?: number[]): Promise<void> {
-        if (!this.base) {
-            await this.updateComplete
-        }
+        await this.#enqueueTraceOp(async () => {
+            if (!this.base) {
+                await this.updateComplete
+            }
 
-        if (!this.#plotService || !this.base || traces.length === 0) {
-            return
-        }
+            if (this.#pendingRender) {
+                await this.#pendingRender
+            }
 
-        const normalized = normalizeTraces(traces, {
-            colors: this.colors,
-            webglThreshold: this.webglThreshold,
-            colorOffset: this.getTraces().length,
+            if (!this.#plotService || !this.base || traces.length === 0) {
+                return
+            }
+
+            const baseOffset = this.getTraces().length
+            let normalized: PlotTrace[]
+            let alignedIndices: number[] | undefined
+
+            if (indices !== undefined) {
+                normalized = []
+                alignedIndices = []
+                for (let i = 0; i < traces.length; i += 1) {
+                    const normalizedItem = normalizeTraces([traces[i]], {
+                        colors: this.colors,
+                        webglThreshold: this.webglThreshold,
+                        colorOffset: baseOffset + i,
+                    })
+
+                    if (normalizedItem.length > 0) {
+                        normalized.push(normalizedItem[0])
+                        if (i < indices.length) {
+                            alignedIndices.push(indices[i])
+                        }
+                    }
+                }
+
+                // Fall back to appending if the caller provided fewer indices than surviving traces.
+                if (alignedIndices.length !== normalized.length) {
+                    alignedIndices = undefined
+                }
+            } else {
+                normalized = normalizeTraces(traces, {
+                    colors: this.colors,
+                    webglThreshold: this.webglThreshold,
+                    colorOffset: baseOffset,
+                })
+            }
+
+            if (normalized.length === 0) {
+                return
+            }
+
+            // First imperative trace on an empty mount must bootstrap Plotly instead of hitting the no-op guard.
+            if (!this.#hasRendered) {
+                const merged = mergePlotInputs(this.#embeddedConfig, {
+                    data: [],
+                    layout: this.layout,
+                    config: this.config,
+                })
+                await this.#renderWithResolvedConfig(normalized, merged)
+                return
+            }
+
+            await this.#plotService.addTraces(normalized, alignedIndices)
         })
-
-        if (normalized.length === 0) {
-            return
-        }
-
-        // First imperative trace on an empty mount must bootstrap Plotly instead of hitting the no-op guard.
-        if (!this.#hasRendered) {
-            const merged = mergePlotInputs(this.#embeddedConfig, {
-                data: [],
-                layout: this.layout,
-                config: this.config,
-            })
-            await this.#renderWithResolvedConfig(normalized, merged)
-            return
-        }
-
-        await this.#plotService.addTraces(normalized, indices)
     }
 
     async removeTrace(index: number): Promise<void> {

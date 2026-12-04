@@ -337,6 +337,49 @@ describe('<terra-plot>', () => {
             expect(traces[1].type).to.equal('scattergl')
             expect(traces[1].line?.color).to.equal('#00aa00')
         })
+
+        it('serializes concurrent un-awaited addTrace calls on an empty mount', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    .colors=${['#aa0000', '#00aa00']}
+                ></terra-plot>`
+            )
+            await el.updateComplete
+
+            await Promise.all([
+                el.addTrace({ x: [1, 2], y: [3, 4], name: 'First' }),
+                el.addTrace({ x: [1, 2], y: [5, 6], name: 'Second' }),
+            ])
+
+            const traces = el.getTraces()
+            expect(traces.map(t => t.name)).to.deep.equal(['First', 'Second'])
+            expect(traces.map(t => t.line?.color)).to.deep.equal([
+                '#aa0000',
+                '#00aa00',
+            ])
+        })
+
+        it('aligns indices when addTraces filters out unsupported trace types', async () => {
+            const warnStub = sinon.stub(console, 'warn')
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot .data=${[makeTrace({ name: 'Base' })]}></terra-plot>`
+            )
+            await waitForPlotReady(el)
+
+            await el.addTraces(
+                [
+                    makeTrace({ type: 'pie', name: 'Unsupported' }),
+                    makeTrace({ type: 'bar', name: 'Inserted' }),
+                ],
+                [0, 0]
+            )
+
+            expect(warnStub.calledOnce).to.be.true
+            expect(el.getTraces().map(t => t.name)).to.deep.equal([
+                'Inserted',
+                'Base',
+            ])
+        })
     })
 
     describe('accessibility', () => {
