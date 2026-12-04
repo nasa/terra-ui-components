@@ -302,6 +302,41 @@ describe('<terra-plot>', () => {
             await el.clearTraces()
             expect(el.getTraces()).to.have.lengthOf(0)
         })
+
+        it('initializes an empty plot and normalizes traces added via addTrace and addTraces', async () => {
+            const el = await fixture<TerraPlot>(
+                html`<terra-plot
+                    plot-title="Imperative Init"
+                    .colors=${['#aa0000', '#00aa00', '#0000aa']}
+                    webgl-threshold="4"
+                ></terra-plot>`
+            )
+            await el.updateComplete
+
+            await el.addTrace({
+                x: [1, 2],
+                y: [3, 4],
+                name: 'Dynamic 1',
+            })
+
+            let traces = el.getTraces()
+            expect(traces).to.have.lengthOf(1)
+            expect(traces[0].type).to.equal('scatter')
+            expect(traces[0].line?.color).to.equal('#aa0000')
+
+            await el.addTraces([
+                {
+                    x: [1, 2, 3, 4],
+                    y: [10, 20, 30, 40],
+                    name: 'Promoted WebGL',
+                },
+            ])
+
+            traces = el.getTraces()
+            expect(traces).to.have.lengthOf(2)
+            expect(traces[1].type).to.equal('scattergl')
+            expect(traces[1].line?.color).to.equal('#00aa00')
+        })
     })
 
     describe('accessibility', () => {

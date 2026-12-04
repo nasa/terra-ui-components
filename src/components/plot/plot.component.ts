@@ -306,6 +306,18 @@ export default class TerraPlot extends TerraElement {
             colors: this.colors,
             webglThreshold: this.webglThreshold,
         })
+
+        await this.#renderWithResolvedConfig(traces, merged)
+    }
+
+    async #renderWithResolvedConfig(
+        traces: PlotTrace[],
+        merged: PlotEmbeddedConfig
+    ): Promise<void> {
+        if (!this.#plotService) {
+            return
+        }
+
         const layout = resolvePlotLayout(merged.layout, {
             plotTitle: this.plotTitle ?? this.getAttribute('plottitle') ?? undefined,
             xTitle: this.xTitle,
@@ -357,11 +369,40 @@ export default class TerraPlot extends TerraElement {
     }
 
     async addTrace(trace: PlotTrace, index?: number): Promise<void> {
-        await this.#plotService?.addTrace(trace, index)
+        await this.addTraces([trace], index !== undefined ? [index] : undefined)
     }
 
     async addTraces(traces: PlotTrace[], indices?: number[]): Promise<void> {
-        await this.#plotService?.addTraces(traces, indices)
+        if (!this.base) {
+            await this.updateComplete
+        }
+
+        if (!this.#plotService || !this.base || traces.length === 0) {
+            return
+        }
+
+        const normalized = normalizeTraces(traces, {
+            colors: this.colors,
+            webglThreshold: this.webglThreshold,
+            colorOffset: this.getTraces().length,
+        })
+
+        if (normalized.length === 0) {
+            return
+        }
+
+        // First imperative trace on an empty mount must bootstrap Plotly instead of hitting the no-op guard.
+        if (!this.#hasRendered) {
+            const merged = mergePlotInputs(this.#embeddedConfig, {
+                data: [],
+                layout: this.layout,
+                config: this.config,
+            })
+            await this.#renderWithResolvedConfig(normalized, merged)
+            return
+        }
+
+        await this.#plotService.addTraces(normalized, indices)
     }
 
     async removeTrace(index: number): Promise<void> {
