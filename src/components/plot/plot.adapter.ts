@@ -31,7 +31,7 @@ export const DEFAULT_PLOT_COLORS: string[] = [
 
 /**
  * Trace types compiled into `vendor/plotly-terra.min.js` (`--traces scatter,scattergl,bar`).
- * Must stay in sync with `scripts/build-plotly-bundle.sh` when adding or removing trace types.
+ * Must stay in sync with `scripts/build-plotly-bundle.js` when adding or removing trace types.
  */
 const SUPPORTED_TRACE_TYPES = new Set(['scatter', 'scattergl', 'bar'])
 const DEFAULT_PLOT_TOOLS: PlotTool[] = [
