@@ -66,11 +66,11 @@ const TOOL_TO_MODEBAR_BUTTONS: Record<PlotTool, string[]> = {
  */
 export function parseEmbeddedPlotJson(raw: string): PlotEmbeddedConfig | null {
     const userMessage = 'Terra Plot failed to parse its embedded plot JSON'
-    const hasOneRequired = (parsed: any) => {
+    const hasOneRequired = (parsed: Record<string, unknown>) => {
         return (
             Array.isArray(parsed.data) ||
-            Object.hasOwn(parsed, 'layout') ||
-            Object.hasOwn(parsed, 'config')
+            isPlainObject(parsed.layout) ||
+            isPlainObject(parsed.config)
         )
     }
 
@@ -162,10 +162,14 @@ export function resolveTraceType(
  */
 export function normalizeTraces(
     traces: PlotTrace[],
-    options: { colors?: string[]; webglThreshold?: number } = {}
+    options: { colors?: string[]; webglThreshold?: number; colorOffset?: number } = {}
 ): PlotTrace[] {
-    const { colors = DEFAULT_PLOT_COLORS, webglThreshold = DEFAULT_WEBGL_THRESHOLD } =
-        options
+    const {
+        colors = DEFAULT_PLOT_COLORS,
+        webglThreshold = DEFAULT_WEBGL_THRESHOLD,
+        colorOffset = 0,
+    } = options
+    const palette = colors.length > 0 ? colors : DEFAULT_PLOT_COLORS
     const normalizedTraces: PlotTrace[] = []
 
     for (let i = 0; i < traces.length; i += 1) {
@@ -176,8 +180,8 @@ export function normalizeTraces(
         if (resolved) {
             trace.type = resolved
 
-            const color = colors[i % colors.length]
-            // apply color via palatte to line-based visualizations
+            const color = palette[(colorOffset + i) % palette.length]
+            // apply color via palette to line-based visualizations
             if (
                 trace.type !== 'bar' &&
                 (!trace.mode || trace.mode.includes('lines'))
@@ -185,7 +189,7 @@ export function normalizeTraces(
                 trace.line = { ...trace.line, color: trace.line?.color ?? color }
             }
 
-            // apply color via palatte to bar and marker-based visualizations
+            // apply color via palette to bar and marker-based visualizations
             if (trace.type === 'bar' || trace.mode?.includes('markers')) {
                 trace.marker = {
                     ...trace.marker,

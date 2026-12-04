@@ -52,22 +52,52 @@ const AXIS_MAP: Record<PlotAxisName, string> = {
     y2: 'yaxis2',
 }
 
-function parseDateTimestamp(value: PlotDatum): number | null {
+interface ParsedDateValue {
+    ms: number
+    isNaive: boolean
+}
+
+function parseDateValue(value: PlotDatum): ParsedDateValue | null {
     if (value instanceof Date) {
-        return Number.isNaN(value.getTime()) ? null : value.getTime()
+        return Number.isNaN(value.getTime())
+            ? null
+            : { ms: value.getTime(), isNaive: false }
     }
 
     if (typeof value === 'string') {
-        // Plotly stores date ranges in `_fullLayout` as space-separated timestamps
-        // (`YYYY-MM-DD HH:MM:SS`), which WebKit rejects in `Date.parse` without `'T'`.
-        const normalized = /^\d{4}-\d{2}-\d{2} /.test(value)
-            ? value.replace(' ', 'T')
-            : value
-        const ms = Date.parse(normalized)
-        return Number.isNaN(ms) ? null : ms
+        // Plotly stores naive date-axis bounds in `_fullLayout` as space-separated local/naive
+        // strings (`YYYY-MM-DD HH:MM:SS`). Parse naive strings as UTC so `Date.parse` (and WebKit)
+        // neither reject the space separator nor shift bounds by the browser's local timezone.
+        const hasTimezone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(value)
+
+        if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            const ms = Date.parse(`${value}T00:00:00Z`)
+            return Number.isNaN(ms) ? null : { ms, isNaive: true }
+        }
+
+        if (/^\d{4}-\d{2}-\d{2}[ T]/.test(value)) {
+            const iso = value.replace(' ', 'T')
+            const ms = Date.parse(hasTimezone ? iso : `${iso}Z`)
+            return Number.isNaN(ms) ? null : { ms, isNaive: !hasTimezone }
+        }
+
+        const ms = Date.parse(value)
+        return Number.isNaN(ms) ? null : { ms, isNaive: false }
     }
 
     return null
+}
+
+function formatScaledDate(ms: number, isNaive: boolean): string {
+    const iso = new Date(ms).toISOString()
+
+    // Format naive inputs back to space-separated UTC without 'Z' so Plotly interprets the zoomed
+    // bounds in the same naive frame instead of drifting by the user's local offset on each zoom.
+    if (isNaive) {
+        return iso.replace('T', ' ').replace(/Z$/, '')
+    }
+
+    return iso
 }
 
 /**
@@ -86,15 +116,16 @@ function scaleAxisRange(
         return [center - halfSpan, center + halfSpan]
     }
 
-    const startMs = parseDateTimestamp(start)
-    const endMs = parseDateTimestamp(end)
+    const startDate = parseDateValue(start)
+    const endDate = parseDateValue(end)
 
-    if (startMs !== null && endMs !== null) {
-        const center = (startMs + endMs) / 2
-        const halfSpan = ((endMs - startMs) / 2) * factor
+    if (startDate !== null && endDate !== null) {
+        const center = (startDate.ms + endDate.ms) / 2
+        const halfSpan = ((endDate.ms - startDate.ms) / 2) * factor
+        const isNaive = startDate.isNaive && endDate.isNaive
         return [
-            new Date(center - halfSpan).toISOString(),
-            new Date(center + halfSpan).toISOString(),
+            formatScaledDate(center - halfSpan, isNaive),
+            formatScaledDate(center + halfSpan, isNaive),
         ]
     }
 

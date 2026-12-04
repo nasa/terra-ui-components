@@ -353,6 +353,58 @@ describe('plot.service', () => {
             expect(fitX![1]).to.be.at.least(3)
         })
 
+        it('preserves midpoint without timezone drift when zooming naive date-axis ranges', async () => {
+            const parseUtcMs = (value: string | number | Date) => {
+                if (typeof value !== 'string') {
+                    return Number(value)
+                }
+
+                const normalized = value.includes(' ')
+                    ? `${value.replace(' ', 'T')}Z`
+                    : `${value}Z`.replace(/ZZ$/, 'Z')
+                return Date.parse(normalized)
+            }
+
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render([
+                makeTrace({
+                    x: ['2024-01-01 00:00:00', '2024-01-11 00:00:00'],
+                    y: [1, 2],
+                }),
+            ])
+            await service.setAxisRange('x', [
+                '2024-01-01 00:00:00',
+                '2024-01-11 00:00:00',
+            ])
+
+            const initialRange = service.getAxisRange('x')!
+            const initialStart = parseUtcMs(initialRange[0])
+            const initialEnd = parseUtcMs(initialRange[1])
+            const initialMid = (initialStart + initialEnd) / 2
+            const initialSpan = initialEnd - initialStart
+
+            await service.zoomIn(0.5)
+            const zoomedInRange = service.getAxisRange('x')!
+            const zoomedInStart = parseUtcMs(zoomedInRange[0])
+            const zoomedInEnd = parseUtcMs(zoomedInRange[1])
+            const zoomedInMid = (zoomedInStart + zoomedInEnd) / 2
+            const zoomedInSpan = zoomedInEnd - zoomedInStart
+
+            expect(Math.abs(zoomedInMid - initialMid)).to.be.lessThan(1000)
+            expect(Math.abs(zoomedInSpan - initialSpan * 0.5)).to.be.lessThan(1000)
+
+            await service.zoomOut(2)
+            const zoomedOutRange = service.getAxisRange('x')!
+            const zoomedOutStart = parseUtcMs(zoomedOutRange[0])
+            const zoomedOutEnd = parseUtcMs(zoomedOutRange[1])
+            const zoomedOutMid = (zoomedOutStart + zoomedOutEnd) / 2
+            const zoomedOutSpan = zoomedOutEnd - zoomedOutStart
+
+            expect(Math.abs(zoomedOutMid - initialMid)).to.be.lessThan(1000)
+            expect(Math.abs(zoomedOutSpan - initialSpan)).to.be.lessThan(1000)
+        })
+
         it('applies partial layout updates via relayout() and resizes via refresh()', async () => {
             container = makeContainer()
             service = new PlotService(container)

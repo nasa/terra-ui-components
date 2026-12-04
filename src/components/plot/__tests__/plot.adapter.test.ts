@@ -75,6 +75,15 @@ describe('plot.adapter', () => {
             expect(parseEmbeddedPlotJson('42')).to.be.null
             expect(warnStub.callCount).to.equal(4)
         })
+
+        it('warns and returns null when layout or config is the only field and has the wrong shape', () => {
+            const warnStub = sinon.stub(console, 'warn')
+
+            expect(parseEmbeddedPlotJson('{"layout": 123}')).to.be.null
+            expect(parseEmbeddedPlotJson('{"config": "bad"}')).to.be.null
+            expect(parseEmbeddedPlotJson('{"data": "bad", "layout": 123}')).to.be.null
+            expect(warnStub.callCount).to.equal(3)
+        })
     })
 
     describe('mergePlotInputs', () => {
@@ -262,6 +271,24 @@ describe('plot.adapter', () => {
                 '#111111',
                 '#222222',
                 '#111111',
+            ])
+        })
+
+        it('falls back to DEFAULT_PLOT_COLORS when an empty colors array is passed', () => {
+            const [normalized] = normalizeTraces([makeTrace()], { colors: [] })
+
+            expect(normalized.line?.color).to.equal(DEFAULT_PLOT_COLORS[0])
+        })
+
+        it('offsets palette indexing when colorOffset is supplied', () => {
+            const normalized = normalizeTraces([makeTrace(), makeTrace()], {
+                colors: ['#111111', '#222222', '#333333'],
+                colorOffset: 1,
+            })
+
+            expect(normalized.map(t => t.line?.color)).to.deep.equal([
+                '#222222',
+                '#333333',
             ])
         })
 
