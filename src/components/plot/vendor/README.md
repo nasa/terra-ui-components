@@ -16,6 +16,8 @@ Run the rebuild script only when you intentionally want to:
 
 ## Rebuilding the Bundle
 
+See Plotly's [Custom Bundle guide](https://github.com/plotly/plotly.js/blob/main/CUSTOM_BUNDLE.md) for available trace modules and `custom-bundle` CLI flags.
+
 Rebuild the currently pinned release (`v4.3.0`) by cloning `plotly/plotly.js` into a temporary directory:
 
 ```bash
