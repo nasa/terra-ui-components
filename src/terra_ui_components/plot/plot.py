@@ -30,6 +30,7 @@ class TerraPlot(TerraBaseWidget):
         'colors',
         'webglThreshold',
         'fill',
+        'accessibleLabel',
     ]
 
     function applyModelProp(component, model, propName) {
@@ -88,6 +89,9 @@ class TerraPlot(TerraBaseWidget):
     ).tag(sync=True)
     webglThreshold = traitlets.Int(allow_none=True, default_value=None).tag(sync=True)
     fill = traitlets.Bool(default_value=False).tag(sync=True)
+    accessibleLabel = traitlets.Unicode(allow_none=True, default_value=None).tag(
+        sync=True
+    )
 
     relayout = traitlets.Dict(default_value={}).tag(sync=True)
     click = traitlets.Dict(default_value={}).tag(sync=True)
