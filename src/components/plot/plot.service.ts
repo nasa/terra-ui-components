@@ -1,5 +1,6 @@
 import type * as PlotlyTypes from 'plotly.js-dist-min'
 import { isResizeObserverSupported } from '../../utilities/feature.js'
+import { extractRelayoutDetail } from './plot.adapter.js'
 import type {
     PlotAxisName,
     PlotConfig,
@@ -15,6 +16,28 @@ import type {
 } from './plot.types.js'
 
 type PlotlyModule = typeof PlotlyTypes
+
+interface RawPlotlyPoint {
+    curveNumber: number
+    pointNumber: number
+    pointIndex?: number
+    x: PlotDatum
+    y: PlotDatum
+    data?: { name?: string }
+    text?: string
+    customdata?: unknown
+}
+
+interface RawPlotlySelectEvent {
+    points?: RawPlotlyPoint[]
+    range?: TerraPlotSelectDetail['range']
+    lassoPoints?: TerraPlotSelectDetail['lassoPoints']
+}
+
+interface PlotlyEventEmitter {
+    on?: (event: string, handler: (payload?: any) => void) => void
+    removeListener?: (event: string, handler: (payload?: any) => void) => void
+}
 
 /**
  * Callbacks invoked by `PlotService` in response to lifecycle and user interactions.
@@ -49,8 +72,48 @@ export class PlotService {
     #container: HTMLElement
     #isDestroyed = false
     #isInitialized = false
+    #listenersAttached = false
     #plotly: PlotlyModule | null = null
     #resizeObserver: ResizeObserver | null = null
+
+    #handleRelayout = (event: Record<string, unknown> = {}) => {
+        const detail = extractRelayoutDetail(event)
+
+        if (detail) {
+            this.#callbacks.onRelayout?.(detail)
+        }
+    }
+
+    #handleClick = (event?: { points?: RawPlotlyPoint[] }) => {
+        const points = this.#normalizePoints(event?.points ?? [])
+        this.#callbacks.onClick?.({ points })
+    }
+
+    #handleHover = (event?: { points?: RawPlotlyPoint[] }) => {
+        const points = this.#normalizePoints(event?.points ?? [])
+        this.#callbacks.onHover?.({ points })
+    }
+
+    #handleSelected = (event?: RawPlotlySelectEvent) => {
+        if (!event) {
+            this.#callbacks.onSelect?.({ points: [] })
+            return
+        }
+
+        const detail: TerraPlotSelectDetail = {
+            points: this.#normalizePoints(event.points ?? []),
+        }
+
+        if (event.range !== undefined) {
+            detail.range = event.range
+        }
+
+        if (event.lassoPoints !== undefined) {
+            detail.lassoPoints = event.lassoPoints
+        }
+
+        this.#callbacks.onSelect?.(detail)
+    }
 
     constructor(container: HTMLElement, callbacks: PlotServiceCallbacks = {}) {
         this.#container = container
@@ -151,6 +214,7 @@ export class PlotService {
         }
 
         this.#isInitialized = true
+        this.#attachEventListeners()
         this.#setupResizeObserver()
         this.#callbacks.onReady?.({ traceCount: traces.length })
     }
@@ -219,6 +283,8 @@ export class PlotService {
         this.#resizeObserver?.disconnect()
         this.#resizeObserver = null
 
+        this.#detachEventListeners()
+
         if (this.#plotly && this.#isInitialized) {
             this.#plotly.purge(this.#container)
             this.#isInitialized = false
@@ -231,37 +297,54 @@ export class PlotService {
 
     /**
      * Subscribes once to Plotly's EventEmitter-style hooks on `this.#container`.
-     *
-     * Scratch notes:
-     * - Import `extractRelayoutDetail` from `./plot.adapter.js`.
-     * - Store bound handler refs (so `#detachEventListeners()` can call `removeListener`).
-     * - Attach `plotly_relayout`, `plotly_click`, `plotly_hover`, and `plotly_selected`
-     *   on `this.#container as unknown as PlotlyTypes.PlotlyHTMLElement`.
-     * - In `plotly_relayout`: pass raw event through `extractRelayoutDetail(event)` and
-     *   only call `this.#callbacks.onRelayout?.(detail)` when non-null.
-     * - In `plotly_selected`: handle `undefined` (cleared selection) by emitting
-     *   `{ points: [] }`; otherwise normalize `points`, `range`, and `lassoPoints`.
      */
     #attachEventListeners(): void {
-        throw new Error('Not implemented')
+        if (this.#listenersAttached) {
+            return
+        }
+
+        const emitter = this.#container as unknown as PlotlyEventEmitter
+        emitter.on?.('plotly_relayout', this.#handleRelayout)
+        emitter.on?.('plotly_click', this.#handleClick)
+        emitter.on?.('plotly_hover', this.#handleHover)
+        emitter.on?.('plotly_selected', this.#handleSelected)
+        this.#listenersAttached = true
     }
 
     /**
      * Removes Plotly event listeners from `this.#container` when tearing down.
      */
     #detachEventListeners(): void {
-        throw new Error('Not implemented')
+        if (!this.#listenersAttached) {
+            return
+        }
+
+        const emitter = this.#container as unknown as PlotlyEventEmitter
+        emitter.removeListener?.('plotly_relayout', this.#handleRelayout)
+        emitter.removeListener?.('plotly_click', this.#handleClick)
+        emitter.removeListener?.('plotly_hover', this.#handleHover)
+        emitter.removeListener?.('plotly_selected', this.#handleSelected)
+        this.#listenersAttached = false
     }
 
     /**
      * Maps Plotly's raw click/hover/select point objects into Terra's `PlotPoint` contract.
-     *
-     * Scratch notes:
-     * - Fall back `pointIndex: pt.pointIndex ?? pt.pointNumber`.
-     * - Extract `traceName: pt.data?.name` without leaking Plotly's `data` object.
      */
-    #normalizePoints(_rawPoints: readonly unknown[]): PlotPoint[] {
-        throw new Error('Not implemented')
+    #normalizePoints(rawPoints: readonly RawPlotlyPoint[]): PlotPoint[] {
+        return rawPoints.map(point => {
+            const { curveNumber, customdata, pointNumber, text, data, x, y } = point
+
+            return {
+                curveNumber,
+                ...(customdata !== undefined && { customdata }),
+                pointIndex: point.pointIndex ?? point.pointNumber,
+                pointNumber,
+                ...(text && { text }),
+                ...(data?.name && { traceName: data.name }),
+                x,
+                y,
+            }
+        })
     }
 
     // -------------------------------------------------------------------------

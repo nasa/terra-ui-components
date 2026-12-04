@@ -21,6 +21,18 @@ function makeTrace(overrides: Partial<PlotTrace> = {}): PlotTrace {
     }
 }
 
+function emitPlotlyEvent(
+    container: HTMLElement,
+    eventName: string,
+    payload?: unknown
+): void {
+    ;(
+        container as unknown as {
+            emit?: (name: string, data?: unknown) => void
+        }
+    ).emit?.(eventName, payload)
+}
+
 describe('plot.service', () => {
     let container: HTMLDivElement | null = null
     let service: PlotService | null = null
@@ -100,7 +112,173 @@ describe('plot.service', () => {
         })
     })
 
-    // describe('events', () => {})
+    describe('events', () => {
+        it('forwards normalized viewport relayouts and suppresses non-viewport relayouts', async () => {
+            const onRelayout = sinon.spy()
+            container = makeContainer()
+            service = new PlotService(container, { onRelayout })
+
+            await service.render([makeTrace()])
+
+            emitPlotlyEvent(container, 'plotly_relayout', {
+                width: 800,
+                'title.text': 'Ignored',
+            })
+            expect(onRelayout.called).to.be.false
+
+            emitPlotlyEvent(container, 'plotly_relayout', {
+                'xaxis.range[0]': 0,
+                'xaxis.range[1]': 10,
+                'yaxis.autorange': true,
+            })
+            expect(onRelayout.calledOnce).to.be.true
+            expect(onRelayout.firstCall.args[0]).to.deep.equal({
+                xAxisMin: 0,
+                xAxisMax: 10,
+                yAutorange: true,
+            })
+        })
+
+        it('normalizes plotly_click and plotly_hover point payloads into PlotPoint[]', async () => {
+            const onClick = sinon.spy()
+            const onHover = sinon.spy()
+            container = makeContainer()
+            service = new PlotService(container, { onClick, onHover })
+
+            await service.render([makeTrace({ name: 'Temp' })])
+
+            emitPlotlyEvent(container, 'plotly_click', {
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 1,
+                        x: 2,
+                        y: 20,
+                        data: { name: 'Temp' },
+                        text: 'Peak',
+                        customdata: { id: 'p1' },
+                    },
+                ],
+            })
+            emitPlotlyEvent(container, 'plotly_hover', {
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 2,
+                        pointIndex: 2,
+                        x: 3,
+                        y: 30,
+                        data: { name: 'Temp' },
+                    },
+                ],
+            })
+
+            expect(onClick.calledOnce).to.be.true
+            expect(onClick.firstCall.args[0]).to.deep.equal({
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 1,
+                        pointIndex: 1,
+                        x: 2,
+                        y: 20,
+                        traceName: 'Temp',
+                        text: 'Peak',
+                        customdata: { id: 'p1' },
+                    },
+                ],
+            })
+            expect(onHover.calledOnce).to.be.true
+            expect(onHover.firstCall.args[0]).to.deep.equal({
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 2,
+                        pointIndex: 2,
+                        x: 3,
+                        y: 30,
+                        traceName: 'Temp',
+                    },
+                ],
+            })
+        })
+
+        it('forwards plotly_selected with range/lassoPoints and handles undefined selection clear', async () => {
+            const onSelect = sinon.spy()
+            container = makeContainer()
+            service = new PlotService(container, { onSelect })
+
+            await service.render([makeTrace()])
+
+            emitPlotlyEvent(container, 'plotly_selected', {
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 0,
+                        pointIndex: 0,
+                        x: 1,
+                        y: 10,
+                        data: {},
+                    },
+                ],
+                range: { x: [0.5, 1.5], y: [5, 15] },
+            })
+            emitPlotlyEvent(container, 'plotly_selected', {
+                points: [],
+                lassoPoints: { x: [1, 2, 1], y: [10, 20, 10] },
+            })
+            emitPlotlyEvent(container, 'plotly_selected', undefined)
+
+            expect(onSelect.callCount).to.equal(3)
+            expect(onSelect.getCall(0).args[0]).to.deep.equal({
+                points: [
+                    {
+                        curveNumber: 0,
+                        pointNumber: 0,
+                        pointIndex: 0,
+                        x: 1,
+                        y: 10,
+                    },
+                ],
+                range: { x: [0.5, 1.5], y: [5, 15] },
+            })
+            expect(onSelect.getCall(1).args[0]).to.deep.equal({
+                points: [],
+                lassoPoints: { x: [1, 2, 1], y: [10, 20, 10] },
+            })
+            expect(onSelect.getCall(2).args[0]).to.deep.equal({ points: [] })
+        })
+
+        it('does not duplicate listeners across update() and detaches listeners on destroy()', async () => {
+            const onClick = sinon.spy()
+            container = makeContainer()
+            service = new PlotService(container, { onClick })
+
+            await service.render([makeTrace()])
+            await service.update([makeTrace({ y: [15, 25, 35] })])
+
+            const clickPayload = {
+                points: [{ curveNumber: 0, pointNumber: 0, x: 1, y: 15 }],
+            }
+            emitPlotlyEvent(container, 'plotly_click', clickPayload)
+            expect(onClick.calledOnce).to.be.true
+
+            const emitter = container as unknown as {
+                removeListener: (event: string, fn: unknown) => void
+            }
+            const originalRemove = emitter.removeListener
+            const removeSpy = sinon.spy((event: string, fn: unknown) => {
+                originalRemove.call(container, event, fn)
+            })
+            emitter.removeListener = removeSpy
+
+            service.destroy()
+            emitPlotlyEvent(container, 'plotly_click', clickPayload)
+
+            expect(removeSpy.callCount).to.equal(4)
+            expect(onClick.calledOnce).to.be.true
+        })
+    })
     // describe('imperative trace & view methods', () => {})
     // describe('export operations', () => {})
 })
