@@ -1,6 +1,13 @@
 //
-// Rebuilds the custom Plotly.js vendor bundle (--traces scatter,scattergl,bar)
-// pinned to a specific plotly.js release tag for reproducible updates.
+// Manual-only script to rebuild src/components/plot/vendor/plotly-terra.min.js
+// (--traces scatter,scattergl,bar), pinned to a specific plotly.js release tag.
+// Not run by `npm run build`, `npm test`, or CI.
+//
+// Env vars:
+//   PLOTLY_VERSION   Plotly.js git tag to clone and build (default: v4.3.0)
+//   PLOTLY_REPO_DIR  Path to an existing plotly.js checkout (skips clone/npm ci)
+//
+// See src/components/plot/vendor/README.md for full details.
 //
 
 import { execFileSync } from 'node:child_process'
