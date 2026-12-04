@@ -324,8 +324,6 @@ export default class TerraPlot extends TerraElement {
         if (syncId !== this.#syncGeneration || !this.isConnected) {
             return
         }
-
-        this.#syncParts()
     }
 
     #getAccessibleLabel(): string {
@@ -353,20 +351,6 @@ export default class TerraPlot extends TerraElement {
         }
 
         this.statusMessage = message
-    }
-
-    #syncParts(): void {
-        const partSelectors = [
-            ['.gtitle', 'plot-title'],
-            ['.xtitle', 'x-title'],
-            ['.ytitle', 'y-title'],
-            ['.modebar', 'modebar'],
-            ['.legend', 'legend'],
-        ] as const
-
-        for (const [selector, partName] of partSelectors) {
-            this.shadowRoot?.querySelector(selector)?.part.add(partName)
-        }
     }
 
     async addTrace(trace: PlotTrace, index?: number): Promise<void> {
@@ -436,12 +420,10 @@ export default class TerraPlot extends TerraElement {
 
     async resetView(): Promise<void> {
         await this.#plotService?.resetView()
-        this.#announce('Plot view reset')
     }
 
     async fitToData(): Promise<void> {
         await this.#plotService?.fitToData()
-        this.#announce('Plot scaled to data')
     }
 
     async relayout(update: Record<string, unknown>): Promise<void> {
@@ -458,7 +440,6 @@ export default class TerraPlot extends TerraElement {
 
     async downloadImage(options?: PlotExportOptions): Promise<void> {
         await this.#plotService?.downloadImage(options)
-        this.#announce('Downloading plot image')
     }
 
     toCsv(): string {
@@ -467,9 +448,6 @@ export default class TerraPlot extends TerraElement {
 
     downloadCsv(filename?: string): void {
         this.#plotService?.downloadCsv(filename)
-        if (this.getTraces().length > 0) {
-            this.#announce('Downloading plot CSV')
-        }
     }
 
     render() {

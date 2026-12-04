@@ -115,6 +115,14 @@ function haveSharedX(traces: PlotTrace[]): boolean {
 
 const TOGGLE_ATTRS = new Set(['dragmode', 'hovermode'])
 
+const PART_SELECTORS = [
+    ['.gtitle', 'plot-title'],
+    ['.xtitle', 'x-title'],
+    ['.ytitle', 'y-title'],
+    ['.modebar', 'modebar'],
+    ['.legend', 'legend'],
+] as const
+
 const ACTION_ANNOUNCEMENTS: Record<string, string> = {
     'zoom:in': 'Zoomed in',
     'zoom:out': 'Zoomed out',
@@ -344,6 +352,7 @@ export class PlotService {
         this.#isInitialized = true
         this.#attachEventListeners()
         this.#setupResizeObserver()
+        this.#syncParts()
         this.#syncModebarAccessibility()
         this.#callbacks.onReady?.({ traceCount: traces.length })
     }
@@ -372,7 +381,14 @@ export class PlotService {
         )
 
         if (!this.#isDestroyed) {
+            this.#syncParts()
             this.#syncModebarAccessibility()
+        }
+    }
+
+    #syncParts(): void {
+        for (const [selector, partName] of PART_SELECTORS) {
+            this.#container.querySelector(selector)?.part.add(partName)
         }
     }
 
@@ -844,17 +860,30 @@ export class PlotService {
      * Resets x and y axes back to autorange (`xaxis.autorange: true`, `yaxis.autorange: true`).
      */
     async resetView(): Promise<void> {
+        if (!this.#activePlotly) {
+            return
+        }
+
         await this.relayout({
             'xaxis.autorange': true,
             'yaxis.autorange': true,
         })
+        this.#callbacks.onStatus?.(ACTION_ANNOUNCEMENTS['zoom:reset'])
     }
 
     /**
      * Fits axes to the rendered data (alias for autorange reset).
      */
     async fitToData(): Promise<void> {
-        await this.resetView()
+        if (!this.#activePlotly) {
+            return
+        }
+
+        await this.relayout({
+            'xaxis.autorange': true,
+            'yaxis.autorange': true,
+        })
+        this.#callbacks.onStatus?.(ACTION_ANNOUNCEMENTS['zoom:auto'])
     }
 
     /**
@@ -867,6 +896,9 @@ export class PlotService {
         }
 
         await plotly.relayout(this.#container, update as Partial<PlotlyTypes.Layout>)
+        if (!this.#isDestroyed) {
+            this.#syncParts()
+        }
     }
 
     /**
@@ -925,6 +957,9 @@ export class PlotService {
         }
 
         await plotly.downloadImage(this.#container, downloadOptions)
+        if (!this.#isDestroyed) {
+            this.#callbacks.onStatus?.('Downloading plot image')
+        }
     }
 
     /**
@@ -987,6 +1022,12 @@ export class PlotService {
      * Triggers a browser download of `toCsv()` as a `.csv` file.
      */
     downloadCsv(filename = 'terra-plot.csv'): void {
-        downloadCsvFile(this.toCsv(), filename)
+        const csv = this.toCsv()
+        if (!csv) {
+            return
+        }
+
+        downloadCsvFile(csv, filename)
+        this.#callbacks.onStatus?.('Downloading plot CSV')
     }
 }

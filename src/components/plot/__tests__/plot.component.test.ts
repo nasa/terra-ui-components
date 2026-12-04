@@ -451,6 +451,21 @@ describe('<terra-plot>', () => {
             el.downloadCsv('a11y-export')
             await el.updateComplete
             expect(status?.textContent?.trim()).to.equal('Downloading plot CSV')
+
+            await el.relayout({ 'title.text': 'Relayout Title' })
+            expect(
+                el.shadowRoot?.querySelector('.gtitle')?.part.contains('plot-title')
+            ).to.be.true
+
+            const emptyEl = await fixture<TerraPlot>(html`<terra-plot></terra-plot>`)
+            await emptyEl.resetView()
+            emptyEl.downloadCsv('empty')
+            await emptyEl.updateComplete
+            expect(
+                emptyEl.shadowRoot
+                    ?.querySelector('[role="status"]')
+                    ?.textContent?.trim()
+            ).to.equal('')
         })
     })
 })
