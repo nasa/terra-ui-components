@@ -41,7 +41,9 @@ class TerraPlot(TerraBaseWidget):
         }
 
         if (DEFAULTED_PROPS.has(propName)) {
-            component[propName] = initialDefaults[propName]
+            if (initialDefaults[propName] !== undefined) {
+                component[propName] = initialDefaults[propName]
+            }
             return
         }
 
@@ -50,10 +52,18 @@ class TerraPlot(TerraBaseWidget):
 
     function render({ model, el }) {
         const component = document.createElement('terra-plot')
-        const initialDefaults = {
-            colors: component.colors,
-            webglThreshold: component.webglThreshold,
-        }
+        const initialDefaults = {}
+
+        customElements.whenDefined('terra-plot').then(() => {
+            const probe = document.createElement('terra-plot')
+            for (const propName of DEFAULTED_PROPS) {
+                initialDefaults[propName] = probe[propName]
+                const value = model.get(propName)
+                if (value === null || value === undefined) {
+                    component[propName] = initialDefaults[propName]
+                }
+            }
+        })
 
         for (const propName of SYNCED_PROPS) {
             applyModelProp(component, model, propName, initialDefaults)
