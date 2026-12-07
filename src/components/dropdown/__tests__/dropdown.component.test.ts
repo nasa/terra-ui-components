@@ -6,14 +6,11 @@ import '../../input/input.js'
 import '../../menu/menu.js'
 import '../../menu-item/menu-item.js'
 import '../dropdown.js'
+import type { ElementWithAriaElements } from '../../../internal/accessible-trigger.js'
 import type TerraButton from '../../button/button.component.js'
 import type TerraInput from '../../input/input.component.js'
 import type TerraMenu from '../../menu/menu.component.js'
 import type TerraDropdown from '../dropdown.component.js'
-
-type ElementWithAriaElements = Element & {
-    ariaLabelledByElements?: readonly Element[] | null
-}
 
 describe('<terra-dropdown>', () => {
     describe('Accessible trigger attributes', () => {

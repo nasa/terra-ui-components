@@ -4,10 +4,14 @@ import { property, query } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
 import { ifDefined } from 'lit/directives/if-defined.js'
 import type { TerraSelectEvent } from '../../events/terra-select.js'
+import {
+    type ElementWithAriaElements,
+    getTriggerTargetElement,
+    resolveAccessibleTrigger,
+} from '../../internal/accessible-trigger.js'
 import { getDeepestActiveElement } from '../../internal/active-elements.js'
 import { animateTo, stopAnimations } from '../../internal/animate.js'
 import { waitForEvent } from '../../internal/event.js'
-import { getTabbableBoundary } from '../../internal/tabbable.js'
 import TerraElement from '../../internal/terra-element.js'
 import { watch } from '../../internal/watch.js'
 import componentStyles from '../../styles/component.styles.js'
@@ -15,15 +19,9 @@ import {
     getAnimation,
     setDefaultAnimation,
 } from '../../utilities/animation-registry.js'
-import type TerraButton from '../button/button.component.js'
-import type TerraInput from '../input/input.component.js'
 import type TerraMenu from '../menu/menu.js'
 import TerraPopup from '../popup/popup.component.js'
 import styles from './dropdown.styles.js'
-
-type ElementWithAriaElements = Element & {
-    ariaLabelledByElements?: readonly Element[] | null
-}
 
 /**
  * @summary Dropdowns expose additional content that "drops down" in a panel.
@@ -57,7 +55,7 @@ export default class TerraDropdown extends TerraElement {
     @query('.dropdown__trigger') trigger: HTMLSlotElement
     @query('.dropdown__panel') panel: HTMLSlotElement
 
-    private closeWatcher: CloseWatcher | null
+    #closeWatcher: CloseWatcher | null
 
     /**
      * Indicates whether or not the dropdown is open. You can toggle this attribute to show and hide the dropdown, or you
@@ -117,8 +115,8 @@ export default class TerraDropdown extends TerraElement {
      */
     @property({ type: Boolean, reflect: true }) hover = false
 
-    private hoverTimeout: number | null = null
-    private hideTimeout: number | null = null
+    #hoverTimeout: number | null = null
+    #hideTimeout: number | null = null
     #accessibleTriggerUpdateId = 0
     #managedTrigger: {
         host: HTMLElement
@@ -142,7 +140,7 @@ export default class TerraDropdown extends TerraElement {
 
         if (this.hasUpdated) {
             this.#updateAccessibleTrigger()
-            this.attachHoverListeners()
+            this.#attachHoverListeners()
         }
     }
 
@@ -151,14 +149,14 @@ export default class TerraDropdown extends TerraElement {
 
         // Attach hover listeners if needed (after update completes)
         this.updateComplete.then(() => {
-            this.attachHoverListeners()
+            this.#attachHoverListeners()
         })
 
         // If the dropdown is visible on init, update its position
         if (this.open) {
             this.addOpenListeners()
             this.popup.active = true
-            this.attachPanelHoverListeners()
+            this.#attachPanelHoverListeners()
         }
     }
 
@@ -167,31 +165,20 @@ export default class TerraDropdown extends TerraElement {
         this.#accessibleTriggerUpdateId++
         this.#cleanupAccessibleTrigger()
         this.removeOpenListeners()
-        this.removeHoverListeners()
+        this.#removeHoverListeners()
         this.hide()
         // Clear any pending timeouts
-        if (this.hoverTimeout !== null) {
-            clearTimeout(this.hoverTimeout)
-            this.hoverTimeout = null
+        if (this.#hoverTimeout !== null) {
+            clearTimeout(this.#hoverTimeout)
+            this.#hoverTimeout = null
         }
-        if (this.hideTimeout !== null) {
-            clearTimeout(this.hideTimeout)
-            this.hideTimeout = null
+        if (this.#hideTimeout !== null) {
+            clearTimeout(this.#hideTimeout)
+            this.#hideTimeout = null
         }
     }
 
-    #getTriggerTargetElement(triggerElement: HTMLElement): HTMLElement {
-        const tag = triggerElement.tagName.toLowerCase()
-        if (tag === 'terra-button') {
-            return (triggerElement as TerraButton).button ?? triggerElement
-        }
-        if (tag === 'terra-input') {
-            return (triggerElement as TerraInput).input ?? triggerElement
-        }
-        return getTabbableBoundary(triggerElement).start ?? triggerElement
-    }
-
-    private removeHoverListeners() {
+    #removeHoverListeners() {
         const assignedElements =
             this.trigger?.assignedElements({ flatten: true }) || []
         const triggerElement = assignedElements[0] as HTMLElement | undefined
@@ -200,15 +187,21 @@ export default class TerraDropdown extends TerraElement {
             return
         }
 
-        const targetElement = this.#getTriggerTargetElement(triggerElement)
+        const targetElement = getTriggerTargetElement(triggerElement)
 
-        targetElement.removeEventListener('mouseenter', this.handleTriggerMouseEnter)
-        targetElement.removeEventListener('mouseleave', this.handleTriggerMouseLeave)
+        targetElement.removeEventListener('mouseenter', this.#handleTriggerMouseEnter)
+        targetElement.removeEventListener('mouseleave', this.#handleTriggerMouseLeave)
 
         const popupElement = this.popup?.popup as HTMLElement | undefined
         if (popupElement) {
-            popupElement.removeEventListener('mouseenter', this.handlePanelMouseEnter)
-            popupElement.removeEventListener('mouseleave', this.handlePanelMouseLeave)
+            popupElement.removeEventListener(
+                'mouseenter',
+                this.#handlePanelMouseEnter
+            )
+            popupElement.removeEventListener(
+                'mouseleave',
+                this.#handlePanelMouseLeave
+            )
         }
     }
 
@@ -218,7 +211,7 @@ export default class TerraDropdown extends TerraElement {
         })[0] as HTMLElement
         const target =
             this.#managedTrigger?.target ??
-            (trigger ? this.#getTriggerTargetElement(trigger) : undefined)
+            (trigger ? getTriggerTargetElement(trigger) : undefined)
 
         if (typeof target?.focus === 'function') {
             target.focus()
@@ -233,7 +226,7 @@ export default class TerraDropdown extends TerraElement {
             | undefined
     }
 
-    private handleKeyDown = (event: KeyboardEvent) => {
+    #handleKeyDown = (event: KeyboardEvent) => {
         // Close when escape is pressed inside an open dropdown. We need to listen on the panel itself and stop propagation
         // in case any ancestors are also listening for this key.
         if (this.open && event.key === 'Escape') {
@@ -243,9 +236,9 @@ export default class TerraDropdown extends TerraElement {
         }
     }
 
-    private handleDocumentKeyDown = (event: KeyboardEvent) => {
+    #handleDocumentKeyDown = (event: KeyboardEvent) => {
         // Close when escape or tab is pressed
-        if (event.key === 'Escape' && this.open && !this.closeWatcher) {
+        if (event.key === 'Escape' && this.open && !this.#closeWatcher) {
             event.stopPropagation()
             this.focusOnTrigger()
             this.hide()
@@ -305,7 +298,7 @@ export default class TerraDropdown extends TerraElement {
         }
     }
 
-    private handleDocumentMouseDown = (event: MouseEvent) => {
+    #handleDocumentMouseDown = (event: MouseEvent) => {
         // Close when clicking outside of the containing element
         const path = event.composedPath()
         if (this.containingElement && !path.includes(this.containingElement)) {
@@ -313,7 +306,7 @@ export default class TerraDropdown extends TerraElement {
         }
     }
 
-    private handlePanelSelect = (event: TerraSelectEvent) => {
+    #handlePanelSelect = (event: TerraSelectEvent) => {
         const target = event.target as HTMLElement
 
         // Hide the dropdown when a menu item is selected
@@ -335,63 +328,63 @@ export default class TerraDropdown extends TerraElement {
         }
     }
 
-    private handleTriggerMouseEnter = () => {
+    #handleTriggerMouseEnter = () => {
         if (!this.hover || this.disabled) {
             return
         }
         // Clear any pending hide timeout
-        if (this.hideTimeout !== null) {
-            clearTimeout(this.hideTimeout)
-            this.hideTimeout = null
+        if (this.#hideTimeout !== null) {
+            clearTimeout(this.#hideTimeout)
+            this.#hideTimeout = null
         }
         // Show after a short delay to prevent accidental triggers
-        this.hoverTimeout = window.setTimeout(() => {
+        this.#hoverTimeout = window.setTimeout(() => {
             if (!this.open) {
                 this.show()
             }
-            this.hoverTimeout = null
+            this.#hoverTimeout = null
         }, 150)
     }
 
-    private handleTriggerMouseLeave = () => {
+    #handleTriggerMouseLeave = () => {
         if (!this.hover) {
             return
         }
         // Clear any pending show timeout
-        if (this.hoverTimeout !== null) {
-            clearTimeout(this.hoverTimeout)
-            this.hoverTimeout = null
+        if (this.#hoverTimeout !== null) {
+            clearTimeout(this.#hoverTimeout)
+            this.#hoverTimeout = null
         }
         // Hide after a delay to allow moving to the panel
-        this.hideTimeout = window.setTimeout(() => {
+        this.#hideTimeout = window.setTimeout(() => {
             if (this.open) {
                 this.hide()
             }
-            this.hideTimeout = null
+            this.#hideTimeout = null
         }, 200)
     }
 
-    private handlePanelMouseEnter = () => {
+    #handlePanelMouseEnter = () => {
         if (!this.hover) {
             return
         }
         // Clear any pending hide timeout when mouse enters panel
-        if (this.hideTimeout !== null) {
-            clearTimeout(this.hideTimeout)
-            this.hideTimeout = null
+        if (this.#hideTimeout !== null) {
+            clearTimeout(this.#hideTimeout)
+            this.#hideTimeout = null
         }
     }
 
-    private handlePanelMouseLeave = () => {
+    #handlePanelMouseLeave = () => {
         if (!this.hover) {
             return
         }
         // Hide when mouse leaves panel
-        this.hideTimeout = window.setTimeout(() => {
+        this.#hideTimeout = window.setTimeout(() => {
             if (this.open) {
                 this.hide()
             }
-            this.hideTimeout = null
+            this.#hideTimeout = null
         }, 200)
     }
 
@@ -454,7 +447,7 @@ export default class TerraDropdown extends TerraElement {
         this.#updateAccessibleTrigger()
         // Use requestAnimationFrame to ensure the element is fully rendered
         requestAnimationFrame(() => {
-            this.attachHoverListeners()
+            this.#attachHoverListeners()
         })
     }
 
@@ -462,7 +455,7 @@ export default class TerraDropdown extends TerraElement {
         this.#updateAccessibleTrigger()
     }
 
-    private attachHoverListeners() {
+    #attachHoverListeners() {
         if (!this.hover || !this.trigger) {
             return
         }
@@ -474,18 +467,18 @@ export default class TerraDropdown extends TerraElement {
             return
         }
 
-        const targetElement = this.#getTriggerTargetElement(triggerElement)
+        const targetElement = getTriggerTargetElement(triggerElement)
 
         // Remove old listeners if they exist
-        targetElement.removeEventListener('mouseenter', this.handleTriggerMouseEnter)
-        targetElement.removeEventListener('mouseleave', this.handleTriggerMouseLeave)
+        targetElement.removeEventListener('mouseenter', this.#handleTriggerMouseEnter)
+        targetElement.removeEventListener('mouseleave', this.#handleTriggerMouseLeave)
 
         // Add listeners to the target element
-        targetElement.addEventListener('mouseenter', this.handleTriggerMouseEnter)
-        targetElement.addEventListener('mouseleave', this.handleTriggerMouseLeave)
+        targetElement.addEventListener('mouseenter', this.#handleTriggerMouseEnter)
+        targetElement.addEventListener('mouseleave', this.#handleTriggerMouseLeave)
     }
 
-    private attachPanelHoverListeners() {
+    #attachPanelHoverListeners() {
         if (!this.hover) {
             return
         }
@@ -498,21 +491,21 @@ export default class TerraDropdown extends TerraElement {
                 // Remove old listeners if they exist
                 popupElement.removeEventListener(
                     'mouseenter',
-                    this.handlePanelMouseEnter
+                    this.#handlePanelMouseEnter
                 )
                 popupElement.removeEventListener(
                     'mouseleave',
-                    this.handlePanelMouseLeave
+                    this.#handlePanelMouseLeave
                 )
 
                 // Add new listeners
                 popupElement.addEventListener(
                     'mouseenter',
-                    this.handlePanelMouseEnter
+                    this.#handlePanelMouseEnter
                 )
                 popupElement.addEventListener(
                     'mouseleave',
-                    this.handlePanelMouseLeave
+                    this.#handlePanelMouseLeave
                 )
             }
         })
@@ -535,81 +528,6 @@ export default class TerraDropdown extends TerraElement {
                 null
             this.#managedMenu = null
         }
-    }
-
-    /**
-     * Resolves the interactive control inside a slotted trigger element, handling custom-element
-     * shadow controls, native controls, and wrapper containers.
-     */
-    async #resolveTargetInElement(el: HTMLElement): Promise<HTMLElement | null> {
-        if ('updateComplete' in el && el.updateComplete instanceof Promise) {
-            await el.updateComplete
-        }
-
-        const tag = el.tagName.toLowerCase()
-        if (tag === 'terra-button') {
-            return (el as TerraButton).button ?? null
-        }
-        if (tag === 'terra-input') {
-            return (el as TerraInput).input ?? null
-        }
-        // Check native controls before tabbable traversal so a disabled outer control with focusable
-        // children stays the target; require href on <a> so non-link anchors stay excluded.
-        if (
-            ['button', 'input', 'select', 'textarea'].includes(tag) ||
-            (tag === 'a' && el.hasAttribute('href'))
-        ) {
-            return el
-        }
-
-        // Await descendant custom elements so their shadow DOM controls exist before resolving.
-        for (const child of el.querySelectorAll('*')) {
-            if (
-                'updateComplete' in child &&
-                (child as { updateComplete?: unknown }).updateComplete instanceof
-                    Promise
-            ) {
-                await (child as { updateComplete: Promise<unknown> }).updateComplete
-            }
-        }
-
-        const nestedCustomTrigger = el.querySelector<HTMLElement>(
-            'terra-button, terra-input'
-        )
-
-        if (nestedCustomTrigger) {
-            const nestedTarget =
-                await this.#resolveTargetInElement(nestedCustomTrigger)
-
-            if (nestedTarget) {
-                return nestedTarget
-            }
-        }
-
-        return getTabbableBoundary(el).start
-    }
-
-    async #resolveAccessibleTrigger(): Promise<{
-        host: HTMLElement
-        target: HTMLElement
-    } | null> {
-        // Wait for <terra-popup> to render its anchor slot so slotted triggers are in the flat tree for tabbable checks
-        if (this.popup) {
-            await this.popup.updateComplete
-        }
-
-        const assignedElements =
-            (this.trigger?.assignedElements({ flatten: true }) as HTMLElement[]) ?? []
-
-        for (const el of assignedElements) {
-            const target = await this.#resolveTargetInElement(el)
-
-            if (target) {
-                return { host: el, target }
-            }
-        }
-
-        return null
     }
 
     //
@@ -639,7 +557,9 @@ export default class TerraDropdown extends TerraElement {
             )
         }
 
-        const resolved = await this.#resolveAccessibleTrigger()
+        const resolved = await resolveAccessibleTrigger(this.trigger, {
+            waitFor: this.popup,
+        })
 
         if (
             updateId !== this.#accessibleTriggerUpdateId ||
@@ -747,29 +667,29 @@ export default class TerraDropdown extends TerraElement {
     }
 
     addOpenListeners() {
-        this.panel.addEventListener('terra-select', this.handlePanelSelect)
+        this.panel.addEventListener('terra-select', this.#handlePanelSelect)
         if ('CloseWatcher' in window) {
-            this.closeWatcher?.destroy()
-            this.closeWatcher = new CloseWatcher()
-            this.closeWatcher.onclose = () => {
+            this.#closeWatcher?.destroy()
+            this.#closeWatcher = new CloseWatcher()
+            this.#closeWatcher.onclose = () => {
                 this.hide()
                 this.focusOnTrigger()
             }
         } else {
-            this.panel.addEventListener('keydown', this.handleKeyDown)
+            this.panel.addEventListener('keydown', this.#handleKeyDown)
         }
-        document.addEventListener('keydown', this.handleDocumentKeyDown)
-        document.addEventListener('mousedown', this.handleDocumentMouseDown)
+        document.addEventListener('keydown', this.#handleDocumentKeyDown)
+        document.addEventListener('mousedown', this.#handleDocumentMouseDown)
     }
 
     removeOpenListeners() {
         if (this.panel) {
-            this.panel.removeEventListener('terra-select', this.handlePanelSelect)
-            this.panel.removeEventListener('keydown', this.handleKeyDown)
+            this.panel.removeEventListener('terra-select', this.#handlePanelSelect)
+            this.panel.removeEventListener('keydown', this.#handleKeyDown)
         }
-        document.removeEventListener('keydown', this.handleDocumentKeyDown)
-        document.removeEventListener('mousedown', this.handleDocumentMouseDown)
-        this.closeWatcher?.destroy()
+        document.removeEventListener('keydown', this.#handleDocumentKeyDown)
+        document.removeEventListener('mousedown', this.#handleDocumentMouseDown)
+        this.#closeWatcher?.destroy()
     }
 
     @watch('open', { waitUntilFirstUpdate: true })
@@ -785,7 +705,7 @@ export default class TerraDropdown extends TerraElement {
             // Show
             this.emit('terra-show')
             this.addOpenListeners()
-            this.attachPanelHoverListeners()
+            this.#attachPanelHoverListeners()
 
             await stopAnimations(this)
             this.panel.hidden = false
@@ -815,7 +735,7 @@ export default class TerraDropdown extends TerraElement {
 
     @watch('hover', { waitUntilFirstUpdate: true })
     handleHoverChange() {
-        this.attachHoverListeners()
+        this.#attachHoverListeners()
     }
 
     render() {
