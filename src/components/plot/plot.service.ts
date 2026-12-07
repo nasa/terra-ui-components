@@ -955,6 +955,7 @@ export class PlotService {
         await plotly.relayout(this.#container, update as Partial<PlotlyTypes.Layout>)
         if (!this.#isDestroyed) {
             this.#syncParts()
+            this.#syncModebarAccessibility()
         }
     }
 

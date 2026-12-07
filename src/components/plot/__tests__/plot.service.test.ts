@@ -421,6 +421,31 @@ describe('plot.service', () => {
             expect(() => service?.refresh()).to.not.throw()
         })
 
+        it('re-syncs modebar aria-pressed states after relayout()', async () => {
+            container = makeContainer()
+            service = new PlotService(container)
+            await service.render(
+                [makeTrace()],
+                { dragmode: 'zoom' },
+                { displayModeBar: true }
+            )
+
+            const panBtn = container.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-val="pan"]'
+            )
+            const zoomBtn = container.querySelector<HTMLButtonElement>(
+                '.modebar-btn[data-val="zoom"]'
+            )
+
+            expect(zoomBtn?.getAttribute('aria-pressed')).to.equal('true')
+            expect(panBtn?.getAttribute('aria-pressed')).to.equal('false')
+
+            await service.relayout({ dragmode: 'pan' })
+
+            expect(panBtn?.getAttribute('aria-pressed')).to.equal('true')
+            expect(zoomBtn?.getAttribute('aria-pressed')).to.equal('false')
+        })
+
         it('handles imperative calls safely before render() or after destroy()', async () => {
             container = makeContainer()
             service = new PlotService(container)

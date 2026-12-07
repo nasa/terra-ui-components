@@ -380,6 +380,68 @@ describe('<terra-plot>', () => {
                 'Base',
             ])
         })
+
+        it('re-initializes and remains interactive when removed and re-attached to the DOM', async () => {
+            const host = await fixture<HTMLDivElement>(html`<div></div>`)
+            const el = document.createElement('terra-plot') as TerraPlot
+            el.data = [makeTrace({ name: 'Initial' })]
+            host.appendChild(el)
+            await waitForPlotReady(el)
+
+            el.remove()
+            expect(el.getTraces()).to.deep.equal([])
+
+            host.appendChild(el)
+            await waitForPlotReady(el)
+            await waitUntil(() => el.getTraces().length === 1)
+            expect(el.getTraces()[0].name).to.equal('Initial')
+
+            await el.addTrace(makeTrace({ name: 'AfterReattach' }))
+            expect(el.getTraces().map(t => t.name)).to.deep.equal([
+                'Initial',
+                'AfterReattach',
+            ])
+        })
+
+        it('preserves imperatively added traces when non-data properties update', async () => {
+            const el = await fixture<TerraPlot>(html`<terra-plot></terra-plot>`)
+            await el.updateComplete
+
+            await el.addTrace(makeTrace({ name: 'Imperative' }))
+            expect(el.getTraces().map(t => t.name)).to.deep.equal(['Imperative'])
+
+            el.plotTitle = 'Updated Title'
+            await el.updateComplete
+            await waitUntil(() => {
+                const layout = (
+                    el.base as unknown as {
+                        layout?: { title?: { text?: string } }
+                    }
+                ).layout
+                return layout?.title?.text === 'Updated Title'
+            })
+
+            expect(el.getTraces().map(t => t.name)).to.deep.equal(['Imperative'])
+
+            el.data = [makeTrace({ name: 'Declarative' })]
+            await el.updateComplete
+            await waitUntil(() => el.getTraces()[0]?.name === 'Declarative')
+
+            expect(el.getTraces().map(t => t.name)).to.deep.equal(['Declarative'])
+        })
+
+        it('serializes concurrent addTrace and removeTrace calls on an empty mount', async () => {
+            const el = await fixture<TerraPlot>(html`<terra-plot></terra-plot>`)
+            await el.updateComplete
+
+            await Promise.all([
+                el.addTrace(makeTrace({ name: 'A' })),
+                el.addTrace(makeTrace({ name: 'B' })),
+                el.removeTrace(0),
+            ])
+
+            expect(el.getTraces().map(t => t.name)).to.deep.equal(['B'])
+        })
     })
 
     describe('accessibility', () => {

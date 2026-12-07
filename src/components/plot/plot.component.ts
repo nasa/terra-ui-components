@@ -53,6 +53,7 @@ export default class TerraPlot extends TerraElement {
     static styles: CSSResultGroup = [componentStyles, styles]
 
     #embeddedConfig: PlotEmbeddedConfig | null = null
+    #hasImperativeTraces = false
     #hasRendered = false
     #lastEmbeddedRaw: string | null = null
     #pendingRender: Promise<void> | null = null
@@ -124,9 +125,14 @@ export default class TerraPlot extends TerraElement {
     @property({ attribute: 'accessible-label' })
     accessibleLabel?: string
 
+    @watch('data', { waitUntilFirstUpdate: true })
+    handleDataChange() {
+        this.#hasImperativeTraces = false
+        void this.#syncPlot()
+    }
+
     @watch(
         [
-            'data',
             'layout',
             'config',
             'tools',
@@ -156,7 +162,38 @@ export default class TerraPlot extends TerraElement {
         }
     }
 
+    connectedCallback(): void {
+        super.connectedCallback()
+
+        if (this.hasUpdated && this.base && !this.#plotService) {
+            this.#initPlotService()
+            this.#readEmbeddedConfig()
+            void this.#syncPlot()
+        }
+    }
+
     firstUpdated(): void {
+        this.#initPlotService()
+        this.#readEmbeddedConfig()
+        void this.#syncPlot()
+    }
+
+    disconnectedCallback(): void {
+        super.disconnectedCallback()
+        this.#syncGeneration += 1
+        this.#hasRendered = false
+        this.#hasImperativeTraces = false
+        this.#pendingRender = null
+        this.#resolvedLayoutTitle = undefined
+        this.#plotService?.destroy()
+        this.#plotService = null
+    }
+
+    #initPlotService(): void {
+        if (this.#plotService || !this.base) {
+            return
+        }
+
         this.#plotService = new PlotService(this.base, {
             onReady: detail => this.emit('terra-plot-ready', { detail }),
             onRelayout: detail => this.emit('terra-plot-relayout', { detail }),
@@ -165,19 +202,11 @@ export default class TerraPlot extends TerraElement {
             onSelect: detail => this.emit('terra-plot-select', { detail }),
             onStatus: message => this.#announce(message),
         })
-
-        this.#readEmbeddedConfig()
-        void this.#syncPlot()
-    }
-
-    disconnectedCallback(): void {
-        super.disconnectedCallback()
-        this.#plotService?.destroy()
-        this.#plotService = null
     }
 
     #handleSlotChange(): void {
         if (this.#readEmbeddedConfig() && this.#plotService) {
+            this.#hasImperativeTraces = false
             void this.#syncPlot()
         }
     }
@@ -210,6 +239,12 @@ export default class TerraPlot extends TerraElement {
             layout: this.layout,
             config: this.config,
         })
+
+        // Keep imperatively added/removed traces intact when non-data properties (e.g., plotTitle, tools) update.
+        if (this.#hasImperativeTraces && this.#hasRendered) {
+            await this.#renderWithResolvedConfig(this.getTraces(), merged)
+            return
+        }
 
         // Defer loading Plotly until at least one trace is supplied so empty mounts cost 0 bytes.
         if (!this.#hasRendered && (!merged.data || merged.data.length === 0)) {
@@ -268,6 +303,20 @@ export default class TerraPlot extends TerraElement {
         return next
     }
 
+    #runSerialized(operation: () => Promise<void>): Promise<void> {
+        return this.#enqueueTraceOp(async () => {
+            if (!this.base || this.isUpdatePending) {
+                await this.updateComplete
+            }
+
+            if (this.#pendingRender) {
+                await this.#pendingRender
+            }
+
+            await operation()
+        })
+    }
+
     #getAccessibleLabel(): string {
         const titleFallback =
             this.plotTitle ??
@@ -304,15 +353,7 @@ export default class TerraPlot extends TerraElement {
 
     /** Appends (or inserts at `indices`) normalized traces, serializing concurrent calls and initializing the plot if empty. */
     async addTraces(traces: PlotTrace[], indices?: number[]): Promise<void> {
-        await this.#enqueueTraceOp(async () => {
-            if (!this.base) {
-                await this.updateComplete
-            }
-
-            if (this.#pendingRender) {
-                await this.#pendingRender
-            }
-
+        await this.#runSerialized(async () => {
             if (!this.#plotService || !this.base || traces.length === 0) {
                 return
             }
@@ -355,6 +396,8 @@ export default class TerraPlot extends TerraElement {
                 return
             }
 
+            this.#hasImperativeTraces = true
+
             // First imperative trace on an empty mount must bootstrap Plotly instead of hitting the no-op guard.
             if (!this.#hasRendered) {
                 const merged = mergePlotInputs(this.#embeddedConfig, {
@@ -372,12 +415,26 @@ export default class TerraPlot extends TerraElement {
 
     /** Removes the trace at `index` from the rendered plot. */
     async removeTrace(index: number): Promise<void> {
-        await this.#plotService?.removeTrace(index)
+        await this.#runSerialized(async () => {
+            if (!this.#plotService) {
+                return
+            }
+
+            this.#hasImperativeTraces = true
+            await this.#plotService.removeTrace(index)
+        })
     }
 
     /** Removes all traces from the rendered plot while retaining layout state. */
     async clearTraces(): Promise<void> {
-        await this.#plotService?.clearTraces()
+        await this.#runSerialized(async () => {
+            if (!this.#plotService) {
+                return
+            }
+
+            this.#hasImperativeTraces = true
+            await this.#plotService.clearTraces()
+        })
     }
 
     /** Returns the trace at `index`, or `undefined` if out of range or not yet rendered. */
@@ -395,7 +452,9 @@ export default class TerraPlot extends TerraElement {
         index: number,
         visible: boolean | 'legendonly'
     ): Promise<void> {
-        await this.#plotService?.setTraceVisibility(index, visible)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.setTraceVisibility(index, visible)
+        })
     }
 
     /** Applies a partial `Plotly.restyle` update across all traces or the specified `traceIndices`. */
@@ -403,7 +462,9 @@ export default class TerraPlot extends TerraElement {
         update: Record<string, unknown>,
         traceIndices?: number | number[]
     ): Promise<void> {
-        await this.#plotService?.restyle(update, traceIndices)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.restyle(update, traceIndices)
+        })
     }
 
     /** Appends streaming `x`/`y` points to `traceIndices`, optionally capping retained history at `maxPoints`. */
@@ -412,7 +473,9 @@ export default class TerraPlot extends TerraElement {
         traceIndices: number[],
         maxPoints?: number
     ): Promise<void> {
-        await this.#plotService?.extendTraces(update, traceIndices, maxPoints)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.extendTraces(update, traceIndices, maxPoints)
+        })
     }
 
     /** Sets the visible `[start, end]` range for an axis (`'x'`, `'y'`, `'x2'`, or `'y2'`). */
@@ -420,7 +483,9 @@ export default class TerraPlot extends TerraElement {
         axis: PlotAxisName,
         range: [PlotDatum, PlotDatum]
     ): Promise<void> {
-        await this.#plotService?.setAxisRange(axis, range)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.setAxisRange(axis, range)
+        })
     }
 
     /** Returns the current `[start, end]` range for an axis, or `null` if unavailable. */
@@ -430,27 +495,37 @@ export default class TerraPlot extends TerraElement {
 
     /** Zooms numeric and date axes inward around their current midpoints by `factor`. */
     async zoomIn(factor?: number): Promise<void> {
-        await this.#plotService?.zoomIn(factor)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.zoomIn(factor)
+        })
     }
 
     /** Zooms numeric and date axes outward around their current midpoints by `factor`. */
     async zoomOut(factor?: number): Promise<void> {
-        await this.#plotService?.zoomOut(factor)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.zoomOut(factor)
+        })
     }
 
     /** Restores axes to their initial configured bounds or autorange. */
     async resetView(): Promise<void> {
-        await this.#plotService?.resetView()
+        await this.#runSerialized(async () => {
+            await this.#plotService?.resetView()
+        })
     }
 
     /** Rescales all axes to fit the full extent of currently plotted data. */
     async fitToData(): Promise<void> {
-        await this.#plotService?.fitToData()
+        await this.#runSerialized(async () => {
+            await this.#plotService?.fitToData()
+        })
     }
 
     /** Applies a partial `Plotly.relayout` update (e.g., axis bounds or titles). */
     async relayout(update: Record<string, unknown>): Promise<void> {
-        await this.#plotService?.relayout(update)
+        await this.#runSerialized(async () => {
+            await this.#plotService?.relayout(update)
+        })
     }
 
     /** Forces Plotly to recalculate responsive dimensions for the plot container. */
