@@ -7,7 +7,7 @@ import styles from './plot-toolbar.styles.js'
 import type { CSSResultGroup } from 'lit'
 import type { DataType, MenuNames } from './plot-toolbar.types.js'
 import type { Variable } from '../browse-variables/browse-variables.types.js'
-import * as Plotly from 'plotly.js-dist-min'
+import type * as Plotly from 'plotly.js-dist-min'
 import type TerraPlot from '../plot/plot.component.js'
 import type { Plot } from '../plot/plot.types.js'
 import { DB_NAME, getDataByKey, IndexedDbStores } from '../../internal/indexeddb.js'
@@ -1172,7 +1172,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     }
 
     #downloadPNG(_event: Event) {
-        Plotly.downloadImage(this.plot!.base, {
+        void this.plot?.downloadImage({
             filename: this.catalogVariable!.dataFieldId,
             format: 'png',
             width: 1920,
@@ -1181,7 +1181,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     }
 
     #downloadJPG(_event: Event) {
-        Plotly.downloadImage(this.plot!.base, {
+        void this.plot?.downloadImage({
             filename: this.catalogVariable!.dataFieldId,
             format: 'jpeg',
             width: 1920,

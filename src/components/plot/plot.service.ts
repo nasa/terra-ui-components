@@ -989,8 +989,8 @@ export class PlotService {
 
         const exportOptions: PlotlyTypes.ToImgopts = {
             format: options?.format ?? 'png',
-            ...(options?.width !== undefined && { width: options.width }),
-            ...(options?.height !== undefined && { height: options.height }),
+            width: options?.width ?? null,
+            height: options?.height ?? null,
             ...(options?.scale !== undefined && { scale: options.scale }),
         }
 
@@ -1006,11 +1006,11 @@ export class PlotService {
             return
         }
 
-        const downloadOptions: PlotlyTypes.DownloadImgopts = {
+        const downloadOptions: PlotlyTypes.DownloadImgopts & { scale?: number } = {
             format: options?.format ?? 'png',
             filename: options?.filename ?? 'terra-plot',
-            ...(options?.width !== undefined && { width: options.width }),
-            ...(options?.height !== undefined && { height: options.height }),
+            width: options?.width ?? null,
+            height: options?.height ?? null,
             ...(options?.scale !== undefined && { scale: options.scale }),
         }
 

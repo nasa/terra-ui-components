@@ -1,9 +1,7 @@
 import type { StatusRenderer } from '@lit/task'
 import { initialState, Task } from '@lit/task'
 import type { ReactiveControllerHost } from 'lit'
-// @ts-expect-error
 import type { Data, PlotData } from 'plotly.js-dist-min'
-import * as Plotly from 'plotly.js-dist-min'
 import type { SubsetJobError, SubsetJobStatus } from '../../apis/harmony.api.js'
 import { FINAL_STATUSES, harmonyApi, Status } from '../../apis/harmony.api.js'
 import { CollectionController } from '../../controllers/collection.controller.js'
@@ -1051,17 +1049,20 @@ export class TimeSeriesController {
         // Give Plotly time to finish rendering
         await this.#sleep(delayMs)
 
-        const plotEl = this.host.plot?.base
-        if (!plotEl) {
+        const plot = this.host.plot
+        if (!plot) {
             return
         }
 
         try {
-            const dataUrl = await Plotly.toImage(plotEl as Plotly.PlotlyHTMLElement, {
+            const dataUrl = await plot.toImage({
                 format: 'jpeg',
                 width: 500,
                 height: 500,
             })
+            if (!dataUrl) {
+                return
+            }
 
             const img = new Image()
             img.src = dataUrl
