@@ -832,6 +832,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                   </svg>
                                                   Python Script
                                               </terra-menu-item>
+                                              <!-- hide until we have an appropriate endpoint for EDD
                                               <terra-menu-item
                                                   value="earthdata-download"
                                               >
@@ -860,7 +861,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                   </svg>
                                                   Earthdata Download
                                               </terra-menu-item>
-                                            
+                                            -->
                                           </terra-menu>
                                       </terra-dropdown>
 
@@ -2677,6 +2678,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                             </svg>
                                                             Python Script
                                                         </terra-menu-item>
+                                                        <!-- hide until we have an appropriate endpoint for EDD
                                                         <terra-menu-item
                                                             value="earthdata-download"
                                                         >
@@ -2705,6 +2707,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                             </svg>
                                                             Earthdata Download
                                                         </terra-menu-item>
+                                                        -->
                                                     </terra-menu>
                                                 </terra-dropdown>
 
