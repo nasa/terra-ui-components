@@ -19,32 +19,7 @@ export type AccessibleTriggerResolution = {
     target: HTMLElement
 }
 
-/**
- * Synchronously resolves the inner interactive element for a slotted trigger when shadow DOM
- * controls are already rendered (for example, hover listener binding and focus management).
- */
-export function getTriggerTargetElement(triggerElement: HTMLElement): HTMLElement {
-    const tag = triggerElement.tagName.toLowerCase()
-    if (tag === 'terra-button') {
-        return (triggerElement as TerraButton).button ?? triggerElement
-    }
-    if (tag === 'terra-input') {
-        return (triggerElement as TerraInput).input ?? triggerElement
-    }
-    return getTabbableBoundary(triggerElement).start ?? triggerElement
-}
-
-/**
- * Resolves the interactive control inside a slotted trigger element, handling custom-element
- * shadow controls, native controls, and wrapper containers.
- */
-export async function resolveTriggerTarget(
-    el: HTMLElement
-): Promise<HTMLElement | null> {
-    if ('updateComplete' in el && el.updateComplete instanceof Promise) {
-        await el.updateComplete
-    }
-
+function resolveDirectTriggerTarget(el: HTMLElement): HTMLElement | null | undefined {
     const tag = el.tagName.toLowerCase()
     if (tag === 'terra-button') {
         return (el as TerraButton).button ?? null
@@ -61,6 +36,37 @@ export async function resolveTriggerTarget(
         return el
     }
 
+    return undefined
+}
+
+/**
+ * Synchronously resolves the inner interactive element for a slotted trigger when shadow DOM
+ * controls are already rendered (for example, hover listener binding and focus management).
+ */
+export function getTriggerTargetElement(triggerElement: HTMLElement): HTMLElement {
+    const directTarget = resolveDirectTriggerTarget(triggerElement)
+    if (directTarget !== undefined) {
+        return directTarget ?? triggerElement
+    }
+    return getTabbableBoundary(triggerElement).start ?? triggerElement
+}
+
+/**
+ * Resolves the interactive control inside a slotted trigger element, handling custom-element
+ * shadow controls, native controls, and wrapper containers.
+ */
+export async function resolveTriggerTarget(
+    el: HTMLElement
+): Promise<HTMLElement | null> {
+    if ('updateComplete' in el && el.updateComplete instanceof Promise) {
+        await el.updateComplete
+    }
+
+    const directTarget = resolveDirectTriggerTarget(el)
+    if (directTarget !== undefined) {
+        return directTarget
+    }
+
     // Await descendant custom elements so their shadow DOM controls exist before resolving.
     for (const child of el.querySelectorAll('*')) {
         if (
@@ -71,19 +77,18 @@ export async function resolveTriggerTarget(
         }
     }
 
+    const tabbableTarget = getTabbableBoundary(el).start
+    if (tabbableTarget) {
+        return tabbableTarget
+    }
+
     const nestedCustomTrigger = el.querySelector<HTMLElement>(
         'terra-button, terra-input'
     )
 
-    if (nestedCustomTrigger) {
-        const nestedTarget = await resolveTriggerTarget(nestedCustomTrigger)
-
-        if (nestedTarget) {
-            return nestedTarget
-        }
-    }
-
-    return getTabbableBoundary(el).start
+    return nestedCustomTrigger
+        ? (resolveDirectTriggerTarget(nestedCustomTrigger) ?? null)
+        : null
 }
 
 /**

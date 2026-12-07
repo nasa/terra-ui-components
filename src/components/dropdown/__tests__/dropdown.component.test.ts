@@ -387,6 +387,57 @@ describe('<terra-dropdown>', () => {
             await waitUntil(() => jsButton.getAttribute('aria-expanded') === 'false')
             expect(jsMenu.ariaLabelledByElements).to.deep.equal([customLabel])
         })
+
+        it('clears managed ariaLabelledByElements when aria-label is added dynamically', async () => {
+            if (!('ariaLabelledByElements' in Element.prototype)) {
+                return
+            }
+
+            const el = await fixture<TerraDropdown>(html`
+                <terra-dropdown>
+                    <button slot="trigger" type="button">Options</button>
+                    <terra-menu>
+                        <terra-menu-item>Item 1</terra-menu-item>
+                    </terra-menu>
+                </terra-dropdown>
+            `)
+            const trigger = el.querySelector('button')!
+            const menu = el.querySelector<TerraMenu & ElementWithAriaElements>(
+                'terra-menu'
+            )!
+
+            await waitUntil(() => menu.ariaLabelledByElements?.length === 1)
+            expect(menu.ariaLabelledByElements).to.deep.equal([trigger])
+
+            menu.setAttribute('aria-label', 'Dynamic Custom Label')
+            await el.show()
+
+            await waitUntil(() => menu.ariaLabelledByElements === null)
+            expect(menu.ariaLabelledByElements).to.be.null
+        })
+
+        it('resolves wrapped triggers in DOM order before nested custom-element fallback', async () => {
+            const el = await fixture<TerraDropdown>(html`
+                <terra-dropdown>
+                    <div slot="trigger">
+                        <button type="button">First</button>
+                        <terra-button>Second</terra-button>
+                    </div>
+                    <terra-menu>
+                        <terra-menu-item>Item 1</terra-menu-item>
+                    </terra-menu>
+                </terra-dropdown>
+            `)
+            const nativeButton = el.querySelector('button')!
+            const terraButton = el.querySelector<TerraButton>('terra-button')!
+            await terraButton.updateComplete
+
+            await waitUntil(
+                () => nativeButton.getAttribute('aria-expanded') === 'false'
+            )
+            expect(nativeButton.getAttribute('aria-haspopup')).to.equal('menu')
+            expect(terraButton.button.hasAttribute('aria-expanded')).to.be.false
+        })
     })
 
     describe('Interactions and events', () => {

@@ -209,9 +209,14 @@ export default class TerraDropdown extends TerraElement {
         const trigger = this.trigger.assignedElements({
             flatten: true,
         })[0] as HTMLElement
-        const target =
-            this.#managedTrigger?.target ??
-            (trigger ? getTriggerTargetElement(trigger) : undefined)
+        const hasCurrentManagedTrigger =
+            this.#managedTrigger?.target.isConnected &&
+            this.#managedTrigger.host === trigger
+        const target = hasCurrentManagedTrigger
+            ? this.#managedTrigger!.target
+            : trigger
+              ? getTriggerTargetElement(trigger)
+              : undefined
 
         if (typeof target?.focus === 'function') {
             target.focus()
@@ -634,6 +639,9 @@ export default class TerraDropdown extends TerraElement {
                 menuWithAria.ariaLabelledByElements = [labelElement]
 
                 this.#managedMenu = menu
+            } else if (this.#managedMenu === menu) {
+                menuWithAria.ariaLabelledByElements = null
+                this.#managedMenu = null
             }
         }
     }
@@ -690,6 +698,7 @@ export default class TerraDropdown extends TerraElement {
         document.removeEventListener('keydown', this.#handleDocumentKeyDown)
         document.removeEventListener('mousedown', this.#handleDocumentMouseDown)
         this.#closeWatcher?.destroy()
+        this.#closeWatcher = null
     }
 
     @watch('open', { waitUntilFirstUpdate: true })
