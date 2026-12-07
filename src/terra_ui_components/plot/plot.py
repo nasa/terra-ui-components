@@ -33,25 +33,32 @@ class TerraPlot(TerraBaseWidget):
         'accessibleLabel',
     ]
 
-    function applyModelProp(component, model, propName) {
+    function applyModelProp(component, model, propName, initialDefaults) {
         const value = model.get(propName)
         if (value !== null && value !== undefined) {
             component[propName] = value
             return
         }
 
-        if (!DEFAULTED_PROPS.has(propName)) {
-            component[propName] = undefined
+        if (DEFAULTED_PROPS.has(propName)) {
+            component[propName] = initialDefaults[propName]
+            return
         }
+
+        component[propName] = undefined
     }
 
     function render({ model, el }) {
         const component = document.createElement('terra-plot')
+        const initialDefaults = {
+            colors: component.colors,
+            webglThreshold: component.webglThreshold,
+        }
 
         for (const propName of SYNCED_PROPS) {
-            applyModelProp(component, model, propName)
+            applyModelProp(component, model, propName, initialDefaults)
             model.on(`change:${propName}`, () => {
-                applyModelProp(component, model, propName)
+                applyModelProp(component, model, propName, initialDefaults)
             })
         }
 

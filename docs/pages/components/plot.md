@@ -108,7 +108,7 @@ Small/medium scatter plots render as crisp SVG (`scatter`). Once a trace reaches
 
 Author declarative charts directly in HTML with a `<script type="application/json">` child—no attribute quote escaping required. Explicit attributes or properties override slotted defaults.
 
-> **Note:** Slotted JSON updates on `slotchange` (when the `<script>` node is added or replaced), not when its `textContent` is mutated in place. For dynamic updates, set `.data` / `.layout` properties or call imperative methods.
+> **Note:** Slotted JSON updates on `slotchange` (when the `<script>` node is added or replaced), not when its `textContent` is mutated in place. For dynamic updates, set `.data` / `.layout` properties or call imperative methods; setting `.data = []` falls back to slotted JSON defaults, so call `clearTraces()` to clear a slotted plot.
 
 ```html:preview
 <terra-plot plot-title="Seasonal Ozone" x-title="Season" y-title="DU">
