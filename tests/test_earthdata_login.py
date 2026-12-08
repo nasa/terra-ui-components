@@ -133,3 +133,92 @@ class TestWaitForAuthentication:
 
         with pytest.raises(RuntimeError, match="not supported in this Jupyter kernel"):
             widget.wait_for_authentication()
+
+
+class TestAutoWaitOnDisplay:
+    def test_publishes_widget_before_waiting_in_ipykernel(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(authenticated=True)
+        order = []
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
+        monkeypatch.setattr(
+            edl_module,
+            "publish_display_data",
+            lambda data, metadata=None: order.append("publish"),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            widget,
+            "wait_for_authentication",
+            lambda: order.append("wait"),
+        )
+
+        widget._ipython_display_()
+
+        assert order == ["publish", "wait"]
+
+    def test_skips_wait_when_wait_is_false(self, make_widget, monkeypatch):
+        widget, _ = make_widget(authenticated=True, wait=False)
+        events = []
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
+        monkeypatch.setattr(
+            edl_module,
+            "publish_display_data",
+            lambda data, metadata=None: events.append("publish"),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            widget,
+            "wait_for_authentication",
+            lambda: events.append("wait"),
+        )
+
+        widget._ipython_display_()
+
+        assert events == ["publish"]
+
+    def test_skips_wait_outside_ipykernel(self, make_widget, monkeypatch):
+        widget, _ = make_widget(authenticated=True)
+        events = []
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: False)
+        monkeypatch.setattr(
+            edl_module,
+            "publish_display_data",
+            lambda data, metadata=None: events.append("publish"),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            widget,
+            "wait_for_authentication",
+            lambda: events.append("wait"),
+        )
+
+        widget._ipython_display_()
+
+        assert events == ["publish"]
+
+    def test_skips_wait_when_already_authenticated(self, make_widget, monkeypatch):
+        widget, _ = make_widget(authenticated=True)
+        widget.bearerToken = "tok-already"
+        events = []
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
+        monkeypatch.setattr(
+            edl_module,
+            "publish_display_data",
+            lambda data, metadata=None: events.append("publish"),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            widget,
+            "wait_for_authentication",
+            lambda: events.append("wait"),
+        )
+
+        widget._ipython_display_()
+
+        assert events == ["publish"]

@@ -7,7 +7,7 @@ from enum import Enum
 
 import traitlets
 from IPython.core.getipython import get_ipython
-from IPython.display import display
+from IPython.display import display, publish_display_data
 from jupyter_ui_poll import ui_events
 
 from ..base import TerraBaseWidget
@@ -174,6 +174,8 @@ class TerraEarthdataLogin(TerraBaseWidget):
         default_value=AuthStatus.UNAUTHENTICATED,
     ).tag(sync=True)
 
+    wait = traitlets.Bool(True)
+
     def _check_dependencies(self):
         """
         Check if required dependencies are available and raise an error if not.
@@ -246,6 +248,19 @@ class TerraEarthdataLogin(TerraBaseWidget):
             return
 
         self._authenticate(change["new"])
+
+    def _ipython_display_(self) -> None:
+        """Render the widget in Jupyter and pause until authenticated when
+        `wait=True`."""
+        bundle = self._repr_mimebundle_()
+        if bundle is None:
+            return
+
+        data, metadata = bundle
+        publish_display_data(data=data, metadata=metadata)
+
+        if self.wait and not self.is_authenticated and _in_ipykernel():
+            self.wait_for_authentication()
 
     def wait_for_authentication(
         self,
