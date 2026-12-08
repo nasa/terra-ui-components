@@ -1,6 +1,7 @@
 import asyncio
 import importlib.metadata
 import os
+from enum import Enum
 
 import traitlets
 
@@ -11,27 +12,36 @@ try:
     import earthaccess
     from earthaccess.auth import netrc_path
     from earthaccess.exceptions import LoginStrategyUnavailable
-
-    EARTHACCESS_AVAILABLE = True
 except ImportError:
-    EARTHACCESS_AVAILABLE = False
     earthaccess = None
     netrc_path = None
     LoginStrategyUnavailable = Exception
 
 try:
-    from tinynetrc import Netrc, NetrcParseError
-
-    TINYNETRC_AVAILABLE = True
+    from tinynetrc import Netrc
 except ImportError:
-    TINYNETRC_AVAILABLE = False
     Netrc = None
-    NetrcParseError = Exception
 
 try:
     __version__ = importlib.metadata.version("terra_earthdata_login")
 except importlib.metadata.PackageNotFoundError:
     __version__ = "unknown"
+
+
+class AuthStatus(str, Enum):
+    AUTHENTICATED = "authenticated"
+    ERROR = "error"
+    PENDING = "pending"
+    UNAUTHENTICATED = "unauthenticated"
+
+
+tinynetrc_package_error = (
+    "tinynetrc is not installed. Please install it using: pip install tinynetrc"
+)
+
+earthaccess_package_error = (
+    "earthaccess is not installed. Please install it using: pip install earthaccess"
+)
 
 
 class TerraEarthdataLogin(TerraBaseWidget):
@@ -142,16 +152,19 @@ class TerraEarthdataLogin(TerraBaseWidget):
     password = traitlets.Unicode().tag(sync=True)
     credentialsError = traitlets.Unicode("").tag(sync=True)
     autoLogin = traitlets.Bool(True).tag(sync=True)
-    authStatus = traitlets.Unicode("").tag(sync=True)
+    authStatus = traitlets.Enum(
+        values=list(AuthStatus),
+        default_value=AuthStatus.UNAUTHENTICATED,
+    ).tag(sync=True)
 
     def _check_dependencies(self):
         """
         Check if required dependencies are available and raise an error if not.
         """
         missing_deps = []
-        if not EARTHACCESS_AVAILABLE:
+        if earthaccess is None:
             missing_deps.append("earthaccess")
-        if not TINYNETRC_AVAILABLE:
+        if Netrc is None:
             missing_deps.append("tinynetrc")
 
         if missing_deps:
@@ -181,26 +194,27 @@ class TerraEarthdataLogin(TerraBaseWidget):
             return password
         return ""
 
+    @property
+    def is_authenticated(self) -> bool:
+        return self.authStatus == AuthStatus.AUTHENTICATED and len(self.bearerToken) > 0
+
     def _authenticate(self, token):
-        self.authStatus = "pending"
+        self.authStatus = AuthStatus.PENDING
 
-        if not EARTHACCESS_AVAILABLE:
-            self.authStatus = "error"
-            raise ImportError(
-                "earthaccess is not installed. Please install it using: pip install earthaccess"
-            )
-
+        if earthaccess is None:
+            self.authStatus = AuthStatus.ERROR
+            raise ImportError(earthaccess_package_error)
         try:
             os.environ["EARTHDATA_TOKEN"] = token
             auth = earthaccess.login(strategy="environment")
 
             if auth.authenticated:
-                self.authStatus = "authenticated"
+                self.authStatus = AuthStatus.AUTHENTICATED
             else:
-                self.authStatus = "error"
+                self.authStatus = AuthStatus.ERROR
 
         except Exception:
-            self.authStatus = "error"
+            self.authStatus = AuthStatus.ERROR
             raise
 
     @traitlets.observe("bearerToken")
@@ -208,9 +222,10 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         Whenever the bearer token changes, we want to login to earthaccess with the new token
         """
-        print("PYTHON bearerToken observer:", repr(change["new"]))
-
         if not change["new"]:
+            self.authStatus = AuthStatus.UNAUTHENTICATED
+            os.environ.pop("EARTHDATA_TOKEN", None)
+
             return
 
         self._authenticate(change["new"])
@@ -266,14 +281,11 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         Get the default credentials from the .netrc file
         """
-        if not EARTHACCESS_AVAILABLE:
-            raise ImportError(
-                "earthaccess is not installed. Please install it using: pip install earthaccess"
-            )
-        if not TINYNETRC_AVAILABLE:
-            raise ImportError(
-                "tinynetrc is not installed. Please install it using: pip install tinynetrc"
-            )
+        if earthaccess is None or netrc_path is None:
+            raise ImportError(earthaccess_package_error)
+        if Netrc is None:
+            raise ImportError(tinynetrc_package_error)
+
         netrc_loc = netrc_path()
 
         try:
