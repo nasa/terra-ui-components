@@ -7,7 +7,7 @@ from enum import Enum
 
 import traitlets
 from IPython.core.getipython import get_ipython
-from IPython.display import display, publish_display_data
+from IPython.display import Markdown, display, publish_display_data
 from jupyter_ui_poll import ui_events
 
 from ..base import TerraBaseWidget
@@ -66,10 +66,13 @@ class TerraEarthdataLogin(TerraBaseWidget):
         TerraBaseWidget.get_autoloader()
         + """
     function render({ model, el }) {
-        const cell = el.closest('.lm-Widget');
-        if (cell && cell.classList.contains('jp-mod-outputsScrolled')) {
-            cell.classList.remove('jp-mod-outputsScrolled');
-        }
+        // Remove JupyterLab's output-scrolling cap so the full login form stays visible.
+        // Run both immediately and on the next frame in case `el` attaches after `render()`.
+        const unscrollCell = () => {
+            el.closest('.jp-mod-outputsScrolled')?.classList.remove('jp-mod-outputsScrolled');
+        };
+        unscrollCell();
+        requestAnimationFrame(unscrollCell);
 
         // create an instance of the component
         let component = document.createElement('terra-earthdata-login')
@@ -198,7 +201,7 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         Get the default username from the .netrc file or environment variable
         """
-        username, password = self._get_default_credentials()
+        username, _password = self._get_default_credentials()
         if username is not None:
             return username
         return ""
@@ -208,7 +211,7 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         Get the default password from the .netrc file or environment variable
         """
-        username, password = self._get_default_credentials()
+        _username, password = self._get_default_credentials()
         if password is not None:
             return password
         return ""
@@ -277,13 +280,15 @@ class TerraEarthdataLogin(TerraBaseWidget):
             )
 
         status = display(
-            "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)",
+            Markdown(
+                "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)"
+            ),
             display_id=True,
         )
 
         def _update_status(message: str) -> None:
             if status is not None:
-                status.update(message)
+                status.update(Markdown(message))
 
         deadline = time.monotonic() + timeout if timeout is not None else None
 
@@ -319,7 +324,7 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         try:
             return self._get_default_credentials_from_netrc()
-        except Exception as e:
+        except (ImportError, LoginStrategyUnavailable) as e:
             self.credentialsError = str(e)
             return self._get_default_credentials_from_environment()
 
