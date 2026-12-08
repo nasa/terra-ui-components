@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "terra_ui_components"
-dependencies = ["anywidget>=0.9"]
+dependencies = ["anywidget>=0.9", "jupyter-ui-poll>=1.2.0"]
 version = "0.0.206"
 readme = "README.md"
 description = "NASA Terra UI Components Library"
@@ -14,17 +14,15 @@ requires-python = ">=3.8"
 # `pip install -e ".[dev]"`
 # If you're using `uv` for development, feel free to remove this section.
 [project.optional-dependencies]
-dev = ["watchfiles", "jupyterlab", "earthaccess"]
+dev = ["watchfiles", "jupyterlab", "earthaccess", "pytest"]
 
 # Dependency groups (recognized by `uv`). For more details, visit:
 # https://peps.python.org/pep-0735/
 [dependency-groups]
-dev = ["watchfiles", "jupyterlab", "hatch"]
+dev = ["watchfiles", "jupyterlab", "hatch", "pytest"]
 
 [tool.uv.workspace]
-members = [
-    "examples/fastmcp-example",
-]
+members = ["examples/fastmcp-example"]
 
 [tool.hatch.build]
 exclude = ["examples/"]

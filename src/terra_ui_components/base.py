@@ -1,12 +1,46 @@
-import anywidget
 from importlib.metadata import version
+from textwrap import dedent
+
+import anywidget
 
 PACKAGE_VERSION = version("terra_ui_components")
 
+
 class TerraBaseWidget(anywidget.AnyWidget):
-    # if set to true, we'll load the components library from a local `dist` folder
-    # at the top of your Jupyter Notebook, just include: `TerraBaseWidget.set_local_mode(True)`
+    # Why these markers exist:
+    # Importing `terra_ui_components` eagerly loads every widget class, which
+    # bakes the default CDN URLs into each widget's `_esm` string before a
+    # notebook can call `TerraBaseWidget.set_local_mode(True)`.
+    # Wrapping the autoloader snippet with these comments lets `__init__` locate
+    # and swap in the right URLs when a widget is actually created—so
+    # `set_local_mode(True)` works across all widgets.
+    __AUTOLOADER_START = "// terra-autoloader:start"
+    __AUTOLOADER_END = "// terra-autoloader:end"
+
+    # If set to True, widgets load styles and the autoloader from a local
+    # `npm start` dev server instead of jsDelivr CDN.
+    # At the top of your Jupyter Notebook, call: `TerraBaseWidget.set_local_mode(True)`
     use_local = False
+
+    def __init__(self, *args, **kwargs):
+        esm = getattr(self, "_esm", None)
+
+        # Re-evaluate the autoloader against the current `use_local` flag.
+        # Must happen via `kwargs` before `super().__init__`: `AnyWidget.__init__`
+        # creates the synced `_esm` traitlet and then applies `kwargs`, so
+        # `setdefault` updates the trait cleanly without shadowing it on
+        # `self.__dict__` or clobbering an explicit `_esm` argument.
+        if (
+            isinstance(esm, str)
+            and self.__AUTOLOADER_START in esm
+            and self.__AUTOLOADER_END in esm
+        ):
+            start = esm.index(self.__AUTOLOADER_START)
+            end = esm.index(self.__AUTOLOADER_END) + len(self.__AUTOLOADER_END)
+            updated_esm = esm[:start] + self.get_autoloader().strip() + esm[end:]
+            kwargs.setdefault("_esm", updated_esm)
+
+        super().__init__(*args, **kwargs)
 
     @classmethod
     def set_local_mode(cls, local=True):
@@ -15,31 +49,37 @@ class TerraBaseWidget(anywidget.AnyWidget):
 
     @classmethod
     def get_autoloader(cls):
-
         # Allows you to develop the Python widgets against a local JavaScript build.
-
-        if cls.use_local:
-            styles_url = "http://localhost:4000/dist/themes/horizon.css"
-            autoloader_url = "http://localhost:4000/dist/terra-ui-components-autoloader.js"
-        else:
-            styles_url = (
-                "https://cdn.jsdelivr.net/npm/"
-                "@nasa-terra/components@0.0.198/cdn/themes/horizon.css"
-            )
-        autoloader_url = (
-            f"https://cdn.jsdelivr.net/npm/"
-            f"@nasa-terra/components@{PACKAGE_VERSION}/"
-            f"cdn/terra-ui-components-autoloader.js"
+        cdn_base = (
+            f"https://cdn.jsdelivr.net/npm/@nasa-terra/components@{PACKAGE_VERSION}"
         )
+        local_base = "http://localhost:4000/dist"
 
-        return f"""
-        const terraStyles = document.createElement('link')
-        terraStyles.rel = 'stylesheet'
-        terraStyles.href = '{styles_url}'
-        document.head.appendChild(terraStyles)
+        base_url = local_base if cls.use_local else f"{cdn_base}/cdn"
 
-        const terraAutoloader = document.createElement('script')
-        terraAutoloader.src = '{autoloader_url}'
-        terraAutoloader.type = 'module'
-        document.head.appendChild(terraAutoloader)
-        """
+        styles_url = f"{base_url}/themes/horizon.css"
+        autoloader_url = f"{base_url}/terra-ui-components-autoloader.js"
+
+        return dedent(f"""
+        {cls.__AUTOLOADER_START}
+
+        if (!document.head.querySelector('link[href="{styles_url}"]')) {{
+            document.head.append(
+                Object.assign(document.createElement('link'), {{
+                    rel: 'stylesheet',
+                    href: '{styles_url}',
+                }})
+            );
+        }}
+
+        if (!document.head.querySelector('script[src="{autoloader_url}"]')) {{
+            document.head.append(
+                Object.assign(document.createElement('script'), {{
+                    src: '{autoloader_url}',
+                    type: 'module',
+                }})
+            );
+        }}
+
+        {cls.__AUTOLOADER_END}
+        """)
