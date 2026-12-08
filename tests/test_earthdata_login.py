@@ -1,4 +1,5 @@
 import os
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -57,3 +58,78 @@ class TestAuthStateMachine:
 
         assert widget.authStatus == AuthStatus.ERROR
         assert widget.is_authenticated is False
+
+
+class TestWaitForAuthentication:
+    def test_returns_bearer_token_immediately_when_already_authenticated(
+        self, make_widget
+    ):
+        widget, _ = make_widget(authenticated=True)
+        widget.bearerToken = "tok-already"
+
+        token = widget.wait_for_authentication()
+
+        assert token == "tok-already"
+
+    def test_polls_ui_events_until_bearer_token_arrives(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(authenticated=True)
+        poll_count = 0
+
+        @contextmanager
+        def fake_ui_events():
+            def poll(n=10):
+                nonlocal poll_count
+                poll_count += 1
+                if poll_count == 2:
+                    widget.bearerToken = "tok-from-browser"
+
+            yield poll
+
+        monkeypatch.setattr(edl_module, "ui_events", fake_ui_events, raising=False)
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True, raising=False)
+
+        token = widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
+
+        assert token == "tok-from-browser"
+        assert widget.is_authenticated is True
+        assert poll_count == 2
+
+    def test_raises_timeout_error_when_timeout_expires(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(authenticated=True)
+
+        @contextmanager
+        def fake_ui_events():
+            yield lambda n=10: None
+
+        monkeypatch.setattr(edl_module, "ui_events", fake_ui_events, raising=False)
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True, raising=False)
+
+        with pytest.raises(TimeoutError):
+            widget.wait_for_authentication(timeout=0.05, poll_interval=0.01)
+
+    def test_raises_runtime_error_outside_jupyter_kernel(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(authenticated=True)
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: False, raising=False)
+
+        with pytest.raises(RuntimeError, match="Jupyter"):
+            widget.wait_for_authentication()
+
+    def test_raises_runtime_error_when_ui_events_unsupported_in_kernel(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(authenticated=True)
+
+        def unsupported_ui_events():
+            raise NotImplementedError("Unsupported kernel")
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True, raising=False)
+        monkeypatch.setattr(edl_module, "ui_events", unsupported_ui_events)
+
+        with pytest.raises(RuntimeError, match="not supported in this Jupyter kernel"):
+            widget.wait_for_authentication()

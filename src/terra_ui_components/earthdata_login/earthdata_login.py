@@ -1,9 +1,14 @@
-import asyncio
+from __future__ import annotations
+
 import importlib.metadata
 import os
+import time
 from enum import Enum
 
 import traitlets
+from IPython.core.getipython import get_ipython
+from IPython.display import display
+from jupyter_ui_poll import ui_events
 
 from ..base import TerraBaseWidget
 
@@ -26,6 +31,18 @@ try:
     __version__ = importlib.metadata.version("terra_earthdata_login")
 except importlib.metadata.PackageNotFoundError:
     __version__ = "unknown"
+
+
+def _in_ipykernel() -> bool:
+    """Return True when running inside an IPython kernel (False in marimo or plain Python).
+
+    Note: Some hosted kernels (e.g., Google Colab) expose a `.kernel` attribute
+    without supporting `jupyter_ui_poll`; `wait_for_authentication` handles that
+    when entering `ui_events()`.
+    """
+    shell = get_ipython()
+
+    return shell is not None and hasattr(shell, "kernel")
 
 
 class AuthStatus(str, Enum):
@@ -230,42 +247,56 @@ class TerraEarthdataLogin(TerraBaseWidget):
 
         self._authenticate(change["new"])
 
-    async def wait_for_authentication(self):
-        # # If authentication has already completed, return immediately.
-        # if self.authStatus == "authenticated":
-        #     print("Authentication completed successfully.")
-        #     return True
+    def wait_for_authentication(
+        self,
+        timeout: float | None = None,
+        poll_interval: float = 0.1,
+    ) -> str:
+        if self.is_authenticated:
+            return self.bearerToken
 
-        # # If we have a token but authentication hasn't been performed yet,
-        # # authenticate it now. This handles the cached-token case.
-        # if self.bearerToken and self.authStatus == "":
-        #     self._authenticate(self.bearerToken)
-        print(
-            "WAIT START:",
-            "bearerToken =",
-            repr(self.bearerToken),
-            "authStatus =",
-            repr(self.authStatus),
-        )
-
-        # Wait for the browser authentication state to reach a terminal state.
-        while self.authStatus in ("", "pending"):
-            await asyncio.sleep(0.5)
-            print(
-                "WAIT:",
-                "bearerToken =",
-                repr(self.bearerToken),
-                "authStatus =",
-                repr(self.authStatus),
+        if not _in_ipykernel():
+            raise RuntimeError(
+                "Not authenticated. Interactive waiting is only supported inside a "
+                "Jupyter kernel; please log in using the widget and re-run this cell."
             )
 
-        if self.authStatus == "authenticated":
-            return True
+        status = display(
+            "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)",
+            display_id=True,
+        )
 
-        if self.authStatus == "error":
-            raise RuntimeError("Earthdata authentication failed")
+        def _update_status(message: str) -> None:
+            if status is not None:
+                status.update(message)
 
-        raise RuntimeError(f"Unexpected authentication status: {self.authStatus}")
+        deadline = time.monotonic() + timeout if timeout is not None else None
+
+        try:
+            with ui_events() as ui_poll:
+                while not self.is_authenticated:
+                    if self.authStatus == AuthStatus.ERROR:
+                        _update_status("Earthdata Login failed.")
+                        raise RuntimeError("Earthdata authentication failed.")
+                    if deadline is not None and time.monotonic() >= deadline:
+                        _update_status("Timed out waiting for Earthdata Login.")
+                        raise TimeoutError("Timed out waiting for Earthdata Login.")
+
+                    ui_poll(10)
+                    if not self.is_authenticated:
+                        time.sleep(poll_interval)
+        except (AttributeError, NotImplementedError) as err:
+            _update_status("Interactive waiting is not supported in this kernel.")
+            raise RuntimeError(
+                "Not authenticated. Interactive waiting is not supported in this "
+                "Jupyter kernel; please log in using the widget and re-run this cell."
+            ) from err
+        except KeyboardInterrupt:
+            _update_status("Earthdata Login cancelled.")
+            raise
+
+        _update_status("Authenticated with Earthdata Login.")
+        return self.bearerToken
 
     def _get_default_credentials(self):
         """
