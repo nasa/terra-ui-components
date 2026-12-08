@@ -1666,6 +1666,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                         part="spatial-picker"
                         inline
                         hide-label
+                        hide-input-icon=true
                         .spatialConstraints=${
                             this.#collectionController.spatialConstraints ||
                             '-180, -90, 180, 90'

@@ -783,6 +783,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                             <terra-spatial-picker
                                 ${ref(this.spatialPickerRef)}
                                 hide-label
+                                hide-input-icon=true
                                 inline
                                 no-world-wrap
                                 .spatialConstraints=${this.spatialConstraints}
