@@ -96,11 +96,11 @@ class TerraEarthdataLogin(TerraBaseWidget):
 
         const initialToken = model.get('bearerToken')
 
-            // Set via attribute (not JS property) so attributeChangedCallback populates
-            // `this.bearerToken` before `connectedCallback()` during custom-element upgrade.
-            if (initialToken) {
-                component.setAttribute('bearer-token', initialToken)
-            }
+        // Set via attribute (not JS property) so attributeChangedCallback populates
+        // `this.bearerToken` before `connectedCallback()` during custom-element upgrade.
+        if (initialToken) {
+            component.setAttribute('bearer-token', initialToken)
+        }
 
         const syncBearerToken = nextToken => {
             if (model.get('bearerToken') !== nextToken) {
