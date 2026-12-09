@@ -1,8 +1,8 @@
 name: Install Vale Binary
 description: >-
   Installs the Vale binary expected by @vvago/vale using an authenticated GitHub
-  Releases download and actions/cache, avoiding anonymous HTTP 403 rate limits
-  from @vvago/vale's postinstall script.
+  Releases download, SHA-256 verification, and actions/cache, avoiding anonymous
+  HTTP 403 rate limits from @vvago/vale's postinstall script.
 
 inputs:
   github-token:
@@ -24,20 +24,44 @@ runs:
       uses: actions/cache@v4
       with:
         path: node_modules/@vvago/vale/native
-        key: vale-${{ runner.os }}-${{ steps.vale-version.outputs.version }}
+        key: vale-${{ runner.os }}-${{ runner.arch }}-${{ steps.vale-version.outputs.version }}
 
-    - name: Download Vale Binary (Authenticated)
+    - name: Download and Verify Vale Binary (Authenticated)
       if: steps.cache-vale.outputs.cache-hit != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         VALE_VERSION: ${{ steps.vale-version.outputs.version }}
       run: |
-        mkdir -p node_modules/@vvago/vale/native
+        set -euo pipefail
+
+        case "${{ runner.os }}/${{ runner.arch }}" in
+          Linux/X64) PLATFORM="Linux_64-bit" ;;
+          Linux/ARM64) PLATFORM="Linux_arm64" ;;
+          *)
+            echo "Unsupported runner platform: ${{ runner.os }}/${{ runner.arch }}" >&2
+            exit 1
+            ;;
+        esac
+
+        ASSET="vale_${VALE_VERSION}_${PLATFORM}.tar.gz"
+        CHECKSUMS="vale_${VALE_VERSION}_checksums.txt"
+
+        TMP_DIR=$(mktemp -d "${RUNNER_TEMP:-/tmp}/vale-XXXXXX")
+        trap 'rm -rf "$TMP_DIR"' EXIT
+
         gh release download "v${VALE_VERSION}" \
           --repo vale-cli/vale \
-          --pattern "vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
-          --output /tmp/vale.tar.gz
-        tar -xzf /tmp/vale.tar.gz -C node_modules/@vvago/vale/native vale
+          --pattern "$ASSET" \
+          --pattern "$CHECKSUMS" \
+          --dir "$TMP_DIR"
+
+        (
+          cd "$TMP_DIR"
+          awk -v asset="$ASSET" '$2 == asset { print; found=1 } END { exit !found }' "$CHECKSUMS" \
+            | sha256sum -c -
+        )
+
+        mkdir -p node_modules/@vvago/vale/native
+        tar -xzf "$TMP_DIR/$ASSET" -C node_modules/@vvago/vale/native vale
         chmod +x node_modules/@vvago/vale/native/vale
-        rm -f /tmp/vale.tar.gz
