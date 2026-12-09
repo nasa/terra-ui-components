@@ -114,14 +114,22 @@ class TerraEarthdataLogin(TerraBaseWidget):
         component.addEventListener('terra-login', event => {
             const { token, user, isLoading, error } = event.detail ?? {}
 
-            // Ignore intermediate loading states and the transient pre-validation
-            // emission when `authService.subscribe()` seeds a bearerToken before
-            // `/user` finishes checking it.
-            if (isLoading || (token && !user && !error)) {
+            // Sync immediately once both `user` and `token` are confirmed—even if
+            // `isLoading` is stuck `true` (e.g., AuthService.getUserInfo() returning
+            // early on an already-authenticated user in another notebook tab).
+            if (user && token) {
+                syncBearerToken(token)
                 return
             }
 
-            syncBearerToken(user && token ? token : '')
+            // Ignore intermediate loading states and the transient pre-validation
+            // emission when `authService.subscribe()` seeds a bearerToken before
+            // `/user` finishes checking it.
+            if (isLoading || (token && !error)) {
+                return
+            }
+
+            syncBearerToken('')
         })
 
         /**
