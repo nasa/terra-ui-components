@@ -82,7 +82,7 @@ export function parseBoundInstant(
         return undefined
     }
 
-    const trimmed = dateString.trim()
+    const trimmed = new String(dateString).valueOf().trim() || undefined
     if (!trimmed || /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
         return undefined
     }
