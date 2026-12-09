@@ -1,0 +1,43 @@
+name: Install Vale Binary
+description: >-
+  Installs the Vale binary expected by @vvago/vale using an authenticated GitHub
+  Releases download and actions/cache, avoiding anonymous HTTP 403 rate limits
+  from @vvago/vale's postinstall script.
+
+inputs:
+  github-token:
+    description: GitHub token for authenticated release downloads
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Vale Version
+      id: vale-version
+      shell: bash
+      run: |
+        VERSION=$(node -p "require('./node_modules/@vvago/vale/package.json').version.split('-')[0]")
+        echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Vale Binary
+      id: cache-vale
+      uses: actions/cache@v4
+      with:
+        path: node_modules/@vvago/vale/native
+        key: vale-${{ runner.os }}-${{ steps.vale-version.outputs.version }}
+
+    - name: Download Vale Binary (Authenticated)
+      if: steps.cache-vale.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        VALE_VERSION: ${{ steps.vale-version.outputs.version }}
+      run: |
+        mkdir -p node_modules/@vvago/vale/native
+        gh release download "v${VALE_VERSION}" \
+          --repo vale-cli/vale \
+          --pattern "vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+          --output /tmp/vale.tar.gz
+        tar -xzf /tmp/vale.tar.gz -C node_modules/@vvago/vale/native vale
+        chmod +x node_modules/@vvago/vale/native/vale
+        rm -f /tmp/vale.tar.gz

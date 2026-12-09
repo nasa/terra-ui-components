@@ -23,8 +23,11 @@ jobs:
           node-version-file: 'package.json'
           cache: "npm"
 
+      # Skip lifecycle scripts so `@vvago/vale`'s unauthenticated postinstall
+      # download doesn't hit GitHub's anonymous 403 rate limit (docs build does
+      # not need Vale or Playwright).
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build project
         run: npm run build
