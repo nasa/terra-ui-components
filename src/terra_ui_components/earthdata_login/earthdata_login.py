@@ -96,9 +96,11 @@ class TerraEarthdataLogin(TerraBaseWidget):
 
         const initialToken = model.get('bearerToken')
 
-        if (initialToken) {
-            component.bearerToken = initialToken
-        }
+            // Set via attribute (not JS property) so attributeChangedCallback populates
+            // `this.bearerToken` before `connectedCallback()` during custom-element upgrade.
+            if (initialToken) {
+                component.setAttribute('bearer-token', initialToken)
+            }
 
         const syncBearerToken = nextToken => {
             if (model.get('bearerToken') !== nextToken) {
@@ -360,17 +362,24 @@ class TerraEarthdataLogin(TerraBaseWidget):
             with poll_context as ui_poll:
                 while not self.is_authenticated:
                     if self.authStatus == AuthStatus.ERROR:
-                        detail = f": {self.__auth_error}" if self.__auth_error else ""
-                        _update_status(f"Earthdata Login failed {detail}.")
+                        detail = (
+                            f": {self.__auth_error.rstrip('.')}"
+                            if self.__auth_error
+                            else ""
+                        )
+                        _update_status(f"Earthdata Login failed{detail}.")
 
-                        raise RuntimeError(f"Earthdata authentication failed {detail}.")
+                        raise RuntimeError(f"Earthdata authentication failed{detail}.")
                     if deadline is not None and time.monotonic() >= deadline:
                         _update_status("Timed out waiting for Earthdata Login.")
 
                         raise TimeoutError("Timed out waiting for Earthdata Login.")
 
                     ui_poll(10)
-                    if not self.is_authenticated:
+                    if (
+                        not self.is_authenticated
+                        and self.authStatus != AuthStatus.ERROR
+                    ):
                         time.sleep(poll_interval)
         except KeyboardInterrupt:
             _update_status("Earthdata Login cancelled.")
@@ -406,10 +415,8 @@ class TerraEarthdataLogin(TerraBaseWidget):
         except FileNotFoundError as err:
             raise LoginStrategyUnavailable(f"No .netrc found at {netrc_loc}") from err
         except Exception as err:
-            self.__auth_error = str(err)
-
             raise LoginStrategyUnavailable(
-                f"Problem parsing the .netrc file {netrc_loc}: {self.__auth_error}"
+                f"Problem parsing the .netrc file {netrc_loc}: {err}"
             ) from err
 
         creds = my_netrc["urs.earthdata.nasa.gov"]

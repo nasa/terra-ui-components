@@ -1,7 +1,9 @@
+import shutil
 import subprocess
 
 import pytest
 
+from terra_ui_components import TerraEarthdataLogin
 from terra_ui_components.base import PACKAGE_VERSION, TerraBaseWidget
 
 
@@ -57,7 +59,7 @@ class TestTerraBaseWidgetAutoloader:
 
         assert widget._esm == custom_esm
 
-    def test_deduplicates_injected_link_and_script_tags_and_is_valid_js(self):
+    def test_deduplicates_injected_link_and_script_tags(self):
         for use_local in (False, True):
             TerraBaseWidget.set_local_mode(use_local)
             esm = _DummyWidget()._esm
@@ -65,11 +67,19 @@ class TestTerraBaseWidgetAutoloader:
             assert "document.head.querySelector('link[href=" in esm
             assert "document.head.querySelector('script[src=" in esm
 
-            result = subprocess.run(
-                ["node", "--input-type=module", "--check"],
-                input=esm,
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            assert result.returncode == 0, result.stderr
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+    def test_generated_esm_is_valid_js(self):
+        for use_local in (False, True):
+            TerraBaseWidget.set_local_mode(use_local)
+            for esm in (
+                _DummyWidget()._esm,
+                TerraEarthdataLogin(username="", password="")._esm,
+            ):
+                result = subprocess.run(
+                    ["node", "--input-type=module", "--check"],
+                    input=esm,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                assert result.returncode == 0, result.stderr

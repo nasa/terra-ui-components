@@ -4,9 +4,25 @@ from types import SimpleNamespace
 
 import pytest
 
-from terra_ui_components.earthdata_login import TerraEarthdataLogin
+from terra_ui_components import AuthStatus, TerraEarthdataLogin
 from terra_ui_components.earthdata_login import earthdata_login as edl_module
-from terra_ui_components.earthdata_login.earthdata_login import AuthStatus
+
+
+@pytest.fixture
+def captured_statuses(monkeypatch):
+    """Capture initial and updated Markdown status messages emitted by display()."""
+    messages: list[str] = []
+
+    class _FakeDisplayHandle:
+        def update(self, obj):
+            messages.append(getattr(obj, "data", str(obj)))
+
+    def fake_display(obj, *, display_id=False):
+        messages.append(getattr(obj, "data", str(obj)))
+        return _FakeDisplayHandle() if display_id else None
+
+    monkeypatch.setattr(edl_module, "display", fake_display)
+    return messages
 
 
 @pytest.fixture
@@ -95,7 +111,7 @@ class TestWaitForAuthentication:
         assert token == "tok-already"
 
     def test_polls_ui_events_until_bearer_token_arrives(
-        self, make_widget, monkeypatch
+        self, make_widget, captured_statuses, monkeypatch
     ):
         widget, _ = make_widget(authenticated=True)
         poll_count = 0
@@ -118,6 +134,10 @@ class TestWaitForAuthentication:
         assert token == "tok-from-browser"
         assert widget.is_authenticated is True
         assert poll_count == 2
+        assert captured_statuses == [
+            "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)",
+            "Authenticated with Earthdata Login.",
+        ]
 
     def test_raises_timeout_error_when_timeout_expires(
         self, make_widget, monkeypatch
@@ -158,9 +178,9 @@ class TestWaitForAuthentication:
             widget.wait_for_authentication()
 
     def test_surfaces_underlying_auth_error_during_poll(
-        self, make_widget, monkeypatch
+        self, make_widget, captured_statuses, monkeypatch
     ):
-        widget, _ = make_widget(login_side_effect=RuntimeError("EDL 503 unavailable"))
+        widget, _ = make_widget(login_side_effect=RuntimeError("EDL 503 unavailable."))
 
         @contextmanager
         def fake_ui_events():
@@ -176,10 +196,16 @@ class TestWaitForAuthentication:
         monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
         monkeypatch.setattr(edl_module, "ui_events", fake_ui_events)
 
-        with pytest.raises(RuntimeError, match="EDL 503 unavailable"):
+        with pytest.raises(
+            RuntimeError, match=r"^Earthdata authentication failed: EDL 503 unavailable\.$"
+        ):
             widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
 
-    def test_reraises_keyboard_interrupt(self, make_widget, monkeypatch):
+        assert captured_statuses[-1] == "Earthdata Login failed: EDL 503 unavailable."
+
+    def test_reraises_keyboard_interrupt(
+        self, make_widget, captured_statuses, monkeypatch
+    ):
         widget, _ = make_widget(authenticated=True)
 
         @contextmanager
@@ -194,6 +220,8 @@ class TestWaitForAuthentication:
 
         with pytest.raises(KeyboardInterrupt):
             widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
+
+        assert captured_statuses[-1] == "Earthdata Login cancelled."
 
 
 class TestAutoWaitOnDisplay:
