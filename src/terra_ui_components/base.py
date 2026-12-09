@@ -1,9 +1,14 @@
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from textwrap import dedent
 
 import anywidget
 
-PACKAGE_VERSION = version("terra_ui_components")
+try:
+    PACKAGE_VERSION = version("terra_ui_components")
+except PackageNotFoundError:
+    # Allows importing directly from `src/` (e.g. via PYTHONPATH) without
+    # installed package metadata.
+    PACKAGE_VERSION = "latest"
 
 
 class TerraBaseWidget(anywidget.AnyWidget):

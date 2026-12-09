@@ -27,18 +27,6 @@ try {
 
     console.log(`Updated pyproject.toml version to: ${newVersion}`)
 
-    const basePyPath = path.join('src', 'terra_ui_components', 'base.py')
-    let basePyContent = fs.readFileSync(basePyPath, 'utf8')
-
-    basePyContent = basePyContent.replace(
-        /@nasa-terra\/components@\d+\.\d+\.\d+/g,
-        `@nasa-terra/components@${newVersion}`
-    )
-
-    fs.writeFileSync(basePyPath, basePyContent, 'utf8')
-
-    console.log(`Updated base.py version to: ${newVersion}`)
-
     function updateFilesWithNewVersions(searchDir) {
         const files = fs
             .readdirSync(searchDir)
@@ -88,7 +76,6 @@ try {
 
     // Stage all updated files
     execSync('git add pyproject.toml')
-    execSync(`git add ${basePyPath}`)
     execSync('git add src/components/plot-toolbar/notebooks')
     execSync('git add src/components/data-subsetter/notebooks')
     execSync('git add packages/create-terra-ui-app')
@@ -97,7 +84,7 @@ try {
     execSync('git commit --amend --no-edit')
 
     console.log(
-        'Amended commit to include updated pyproject.toml, base.py, notebook versions, and boilerplate files.'
+        'Amended commit to include updated pyproject.toml, notebook versions, and boilerplate files.'
     )
 } catch (error) {
     console.error('Error updating Python version:', error.message)

@@ -23,7 +23,9 @@ def make_widget(monkeypatch):
                 raise login_side_effect
             return SimpleNamespace(authenticated=authenticated)
 
-        monkeypatch.setattr(edl_module.earthaccess, "login", fake_login)
+        monkeypatch.setattr(
+            edl_module, "earthaccess", SimpleNamespace(login=fake_login)
+        )
         widget = TerraEarthdataLogin(username="", password="", **kwargs)
         return widget, calls
 
@@ -58,6 +60,27 @@ class TestAuthStateMachine:
 
         assert widget.authStatus == AuthStatus.ERROR
         assert widget.is_authenticated is False
+
+    def test_earthaccess_login_exception_marks_error_state(self, make_widget):
+        widget, _ = make_widget(login_side_effect=RuntimeError("EDL 503 unavailable"))
+
+        with pytest.raises(RuntimeError, match="EDL 503 unavailable"):
+            widget.bearerToken = "tok-123"
+
+        assert widget.authStatus == AuthStatus.ERROR
+        assert widget.is_authenticated is False
+
+    def test_loads_default_credentials_from_netrc(self, tmp_path, monkeypatch):
+        netrc_file = tmp_path / ".netrc"
+        netrc_file.write_text(
+            "machine urs.earthdata.nasa.gov\nlogin alice\npassword secret\n"
+        )
+        monkeypatch.setattr(edl_module, "netrc_path", lambda: netrc_file)
+
+        widget = TerraEarthdataLogin()
+
+        assert widget.username == "alice"
+        assert widget.password == "secret"
 
 
 class TestWaitForAuthentication:
@@ -126,13 +149,51 @@ class TestWaitForAuthentication:
         widget, _ = make_widget(authenticated=True)
 
         def unsupported_ui_events():
-            raise NotImplementedError("Unsupported kernel")
+            raise RuntimeError("jupyter-ui-poll does not support this kernel")
 
         monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True, raising=False)
         monkeypatch.setattr(edl_module, "ui_events", unsupported_ui_events)
 
         with pytest.raises(RuntimeError, match="not supported in this Jupyter kernel"):
             widget.wait_for_authentication()
+
+    def test_surfaces_underlying_auth_error_during_poll(
+        self, make_widget, monkeypatch
+    ):
+        widget, _ = make_widget(login_side_effect=RuntimeError("EDL 503 unavailable"))
+
+        @contextmanager
+        def fake_ui_events():
+            def poll(n=10):
+                try:
+                    widget.bearerToken = "tok-123"
+                except RuntimeError:
+                    # Mirrors ipykernel/traitlets catching an exception in a comm callback.
+                    pass
+
+            yield poll
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
+        monkeypatch.setattr(edl_module, "ui_events", fake_ui_events)
+
+        with pytest.raises(RuntimeError, match="EDL 503 unavailable"):
+            widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
+
+    def test_reraises_keyboard_interrupt(self, make_widget, monkeypatch):
+        widget, _ = make_widget(authenticated=True)
+
+        @contextmanager
+        def fake_ui_events():
+            def poll(n=10):
+                raise KeyboardInterrupt
+
+            yield poll
+
+        monkeypatch.setattr(edl_module, "_in_ipykernel", lambda: True)
+        monkeypatch.setattr(edl_module, "ui_events", fake_ui_events)
+
+        with pytest.raises(KeyboardInterrupt):
+            widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
 
 
 class TestAutoWaitOnDisplay:

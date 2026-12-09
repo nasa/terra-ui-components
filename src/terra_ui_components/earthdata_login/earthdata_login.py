@@ -34,7 +34,8 @@ except importlib.metadata.PackageNotFoundError:
 
 
 def _in_ipykernel() -> bool:
-    """Return True when running inside an IPython kernel (False in marimo or plain Python).
+    """
+    Return True when running inside an IPython kernel (False in marimo or plain Python).
 
     Note: Some hosted kernels (e.g., Google Colab) expose a `.kernel` attribute
     without supporting `jupyter_ui_poll`; `wait_for_authentication` handles that
@@ -62,6 +63,7 @@ earthaccess_package_error = (
 
 
 class TerraEarthdataLogin(TerraBaseWidget):
+    __auth_error: str | None = None
     _esm = (
         TerraBaseWidget.get_autoloader()
         + """
@@ -69,20 +71,22 @@ class TerraEarthdataLogin(TerraBaseWidget):
         // Remove JupyterLab's output-scrolling cap so the full login form stays visible.
         // Run both immediately and on the next frame in case `el` attaches after `render()`.
         const unscrollCell = () => {
-            el.closest('.jp-mod-outputsScrolled')?.classList.remove('jp-mod-outputsScrolled');
-        };
-        unscrollCell();
-        requestAnimationFrame(unscrollCell);
+            el.closest('.jp-mod-outputsScrolled')?.classList.remove(
+                'jp-mod-outputsScrolled'
+            )
+        }
+        unscrollCell()
+        requestAnimationFrame(unscrollCell)
 
         // create an instance of the component
-        let component = document.createElement('terra-earthdata-login')
+        const component = document.createElement('terra-earthdata-login')
 
         /**
-         * Set initial property values
-         * NOTE: In reality, we won't need to have the ability to set EVERY property in a Jupyter Notebook, feel free to remove the ones that don't make sense
-         *
-         * model.get() pulls from the Jupyter notebooks state. We'll use the state to set the initial value for each property
-         */
+        * Set initial property values
+        * NOTE: In reality, we won't need to have the ability to set EVERY property in a Jupyter Notebook, feel free to remove the ones that don't make sense
+        *
+        * model.get() pulls from the Jupyter notebooks state. We'll use the state to set the initial value for each property
+        */
         component.loggedInMessage = model.get('loggedInMessage')
         component.loggedOutMessage = model.get('loggedOutMessage')
         component.loadingMessage = model.get('loadingMessage')
@@ -90,7 +94,13 @@ class TerraEarthdataLogin(TerraBaseWidget):
         component.password = model.get('password')
         component.autoLogin = model.get('autoLogin')
 
-        const syncBearerToken = (nextToken) => {
+        const initialToken = model.get('bearerToken')
+
+        if (initialToken) {
+            component.bearerToken = initialToken
+        }
+
+        const syncBearerToken = nextToken => {
             if (model.get('bearerToken') !== nextToken) {
                 model.set('bearerToken', nextToken)
                 model.save_changes()
@@ -99,20 +109,23 @@ class TerraEarthdataLogin(TerraBaseWidget):
 
         // Attach before appendChild so synchronous terra-login emissions during
         // connectedCallback() (e.g., cached localStorage tokens) are never missed.
-        component.addEventListener('terra-login', (e) => {
-            const { token, user, isLoading } = e.detail ?? {}
+        component.addEventListener('terra-login', event => {
+            const { token, user, isLoading, error } = event.detail ?? {}
 
-            // Ignore intermediate loading states so an unverified cached token
-            // is never synced to Python before /user confirms it.
-            if (isLoading) return
+            // Ignore intermediate loading states and the transient pre-validation
+            // emission when `authService.subscribe()` seeds a bearerToken before
+            // `/user` finishes checking it.
+            if (isLoading || (token && !user && !error)) {
+                return
+            }
 
             syncBearerToken(user && token ? token : '')
         })
 
         /**
-         * add the component to the cell
-         * it should now be visible in the notebook!
-         */
+        * add the component to the cell
+        * it should now be visible in the notebook!
+        */
         el.appendChild(component)
 
         // Belt-and-suspenders fallback in case auth settled before the custom
@@ -125,14 +138,13 @@ class TerraEarthdataLogin(TerraBaseWidget):
             }
         })
 
-
         /**
-         * Set up property change handlers
-         * This way if someone in the Jupyter Notebook changes the property externally, we reflect the change
-         * back to the component.
-         *
-         * If this isn't here, the component can't be changed after it's initial render
-         */
+        * Set up property change handlers
+        * This way if someone in the Jupyter Notebook changes the property externally, we reflect the change
+        * back to the component.
+        *
+        * If this isn't here, the component can't be changed after it's initial render
+        */
         model.on('change:loggedInMessage', () => {
             component.loggedInMessage = model.get('loggedInMessage')
         })
@@ -154,10 +166,9 @@ class TerraEarthdataLogin(TerraBaseWidget):
         model.on('change:credentialsError', () => {
             console.error('credentialsError: ', model.get('credentialsError'))
         })
-
     }
 
-    export default { render };
+    export default { render }
     """
     )
 
@@ -221,11 +232,18 @@ class TerraEarthdataLogin(TerraBaseWidget):
         return self.authStatus == AuthStatus.AUTHENTICATED and len(self.bearerToken) > 0
 
     def _authenticate(self, token):
+        """
+        Authenticate Python's `earthaccess` session using the EDL bearer token
+        received from the browser widget.
+        """
         self.authStatus = AuthStatus.PENDING
+        self.__auth_error = None
 
         if earthaccess is None:
             self.authStatus = AuthStatus.ERROR
-            raise ImportError(earthaccess_package_error)
+            self.__auth_error = earthaccess_package_error
+
+            raise ImportError(self.__auth_error)
         try:
             os.environ["EARTHDATA_TOKEN"] = token
             auth = earthaccess.login(strategy="environment")
@@ -234,9 +252,12 @@ class TerraEarthdataLogin(TerraBaseWidget):
                 self.authStatus = AuthStatus.AUTHENTICATED
             else:
                 self.authStatus = AuthStatus.ERROR
+                self.__auth_error = "Earthaccess could not log you in."
 
-        except Exception:
+        except Exception as err:
             self.authStatus = AuthStatus.ERROR
+            self.__auth_error = str(err)
+
             raise
 
     @traitlets.observe("bearerToken")
@@ -246,6 +267,7 @@ class TerraEarthdataLogin(TerraBaseWidget):
         """
         if not change["new"]:
             self.authStatus = AuthStatus.UNAUTHENTICATED
+            self.__auth_error = None
             os.environ.pop("EARTHDATA_TOKEN", None)
 
             return
@@ -253,8 +275,15 @@ class TerraEarthdataLogin(TerraBaseWidget):
         self._authenticate(change["new"])
 
     def _ipython_display_(self) -> None:
-        """Render the widget in Jupyter and pause until authenticated when
-        `wait=True`."""
+        """
+        Render the widget in Jupyter and pause until authenticated when `wait=True`.
+
+        Why this lives in `_ipython_display_` instead of `_repr_mimebundle_` or `__init__`:
+        Jupyter must receive the widget's `display_data` payload *before* Python blocks,
+        otherwise the browser never mounts the login UI and waiting deadlocks. Keeping
+        `_repr_mimebundle_` intact also preserves composability in containers (`VBox`)
+        and non-IPython reactive runtimes (such as `marimo`).
+        """
         bundle = self._repr_mimebundle_()
         if bundle is None:
             return
@@ -270,6 +299,29 @@ class TerraEarthdataLogin(TerraBaseWidget):
         timeout: float | None = None,
         poll_interval: float = 0.1,
     ) -> str:
+        """
+        Block execution until Earthdata Login and `earthaccess` authentication finish.
+
+        Prevents the Jupyter "Run All Cells" race condition by pumping incoming widget
+        `comm_msg` updates via `jupyter-ui-poll` while holding queued downstream cells
+        in order (this happens over named ZMQ channels--not too unlike NATS). Plain
+        `time.sleep()` or `asyncio.sleep()` would stall shell-channel `comm_msg`
+        processing and deadlock login.
+
+        Args:
+            timeout: Maximum seconds to wait, or `None` to wait indefinitely (matching
+                interactive `earthaccess.login()`; interrupt the kernel to cancel).
+            poll_interval: Seconds to sleep between UI event polls.
+
+        Returns:
+            The authenticated EDL bearer token string.
+
+        Raises:
+            RuntimeError: If authentication fails or interactive waiting is unsupported
+                in the current runtime/kernel.
+            TimeoutError: If `timeout` elapses before authentication completes.
+            KeyboardInterrupt: If the user interrupts the cell while waiting.
+        """
         if self.is_authenticated:
             return self.bearerToken
 
@@ -278,6 +330,18 @@ class TerraEarthdataLogin(TerraBaseWidget):
                 "Not authenticated. Interactive waiting is only supported inside a "
                 "Jupyter kernel; please log in using the widget and re-run this cell."
             )
+
+        # Acquire `ui_events()` in its own try/except before displaying status or
+        # entering the loop: `jupyter-ui-poll` raises `RuntimeError` on unsupported
+        # kernels, which must not be confused with an auth-failure `RuntimeError`
+        # inside the loop (and shouldn't flash a stray "Waiting..." banner first).
+        try:
+            poll_context = ui_events()
+        except (AttributeError, KeyError, NotImplementedError, RuntimeError) as err:
+            raise RuntimeError(
+                "Not authenticated. Interactive waiting is not supported in this "
+                "Jupyter kernel; please log in using the widget and re-run this cell."
+            ) from err
 
         status = display(
             Markdown(
@@ -293,29 +357,27 @@ class TerraEarthdataLogin(TerraBaseWidget):
         deadline = time.monotonic() + timeout if timeout is not None else None
 
         try:
-            with ui_events() as ui_poll:
+            with poll_context as ui_poll:
                 while not self.is_authenticated:
                     if self.authStatus == AuthStatus.ERROR:
-                        _update_status("Earthdata Login failed.")
-                        raise RuntimeError("Earthdata authentication failed.")
+                        detail = f": {self.__auth_error}" if self.__auth_error else ""
+                        _update_status(f"Earthdata Login failed {detail}.")
+
+                        raise RuntimeError(f"Earthdata authentication failed {detail}.")
                     if deadline is not None and time.monotonic() >= deadline:
                         _update_status("Timed out waiting for Earthdata Login.")
+
                         raise TimeoutError("Timed out waiting for Earthdata Login.")
 
                     ui_poll(10)
                     if not self.is_authenticated:
                         time.sleep(poll_interval)
-        except (AttributeError, NotImplementedError) as err:
-            _update_status("Interactive waiting is not supported in this kernel.")
-            raise RuntimeError(
-                "Not authenticated. Interactive waiting is not supported in this "
-                "Jupyter kernel; please log in using the widget and re-run this cell."
-            ) from err
         except KeyboardInterrupt:
             _update_status("Earthdata Login cancelled.")
             raise
 
         _update_status("Authenticated with Earthdata Login.")
+
         return self.bearerToken
 
     def _get_default_credentials(self):
@@ -344,8 +406,10 @@ class TerraEarthdataLogin(TerraBaseWidget):
         except FileNotFoundError as err:
             raise LoginStrategyUnavailable(f"No .netrc found at {netrc_loc}") from err
         except Exception as err:
+            self.__auth_error = str(err)
+
             raise LoginStrategyUnavailable(
-                f"Problem parsing the .netrc file {netrc_loc}: {err}"
+                f"Problem parsing the .netrc file {netrc_loc}: {self.__auth_error}"
             ) from err
 
         creds = my_netrc["urs.earthdata.nasa.gov"]
