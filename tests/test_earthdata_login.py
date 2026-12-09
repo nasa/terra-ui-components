@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -139,9 +141,7 @@ class TestWaitForAuthentication:
             "Authenticated with Earthdata Login.",
         ]
 
-    def test_raises_timeout_error_when_timeout_expires(
-        self, make_widget, monkeypatch
-    ):
+    def test_raises_timeout_error_when_timeout_expires(self, make_widget, monkeypatch):
         widget, _ = make_widget(authenticated=True)
 
         @contextmanager
@@ -197,7 +197,8 @@ class TestWaitForAuthentication:
         monkeypatch.setattr(edl_module, "ui_events", fake_ui_events)
 
         with pytest.raises(
-            RuntimeError, match=r"^Earthdata authentication failed: EDL 503 unavailable\.$"
+            RuntimeError,
+            match=r"^Earthdata authentication failed: EDL 503 unavailable\.$",
         ):
             widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
 
