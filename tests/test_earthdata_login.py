@@ -116,14 +116,13 @@ class TestWaitForAuthentication:
         self, make_widget, captured_statuses, monkeypatch
     ):
         widget, _ = make_widget(authenticated=True)
-        poll_count = 0
+        poll_args: list[int] = []
 
         @contextmanager
         def fake_ui_events():
             def poll(n=10):
-                nonlocal poll_count
-                poll_count += 1
-                if poll_count == 2:
+                poll_args.append(n)
+                if len(poll_args) == 2:
                     widget.bearerToken = "tok-from-browser"
 
             yield poll
@@ -135,7 +134,9 @@ class TestWaitForAuthentication:
 
         assert token == "tok-from-browser"
         assert widget.is_authenticated is True
-        assert poll_count == 2
+        # Two polling ticks (10) followed by the post-auth drain (200) so queued
+        # "Run All" cells are all buffered before jupyter-ui-poll replays them.
+        assert poll_args == [10, 10, 200]
         assert captured_statuses == [
             "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)",
             "Authenticated with Earthdata Login.",

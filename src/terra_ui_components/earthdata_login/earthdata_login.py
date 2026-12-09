@@ -389,6 +389,15 @@ class TerraEarthdataLogin(TerraBaseWidget):
                         and self.authStatus != AuthStatus.ERROR
                     ):
                         time.sleep(poll_interval)
+
+                # Drain any remaining queued "Run All" `execute_request`s into
+                # `jupyter-ui-poll`'s replay buffer before exiting. On ipykernel 7+,
+                # `jupyter-ui-poll` restores `execute_request` in `post_run_cell`
+                # and schedules `replay()` asynchronously via `ensure_future()`; if
+                # later cells remain unread on the shell `inproc` socket, ipykernel's
+                # `ZMQStream` can dispatch them ahead of `replay()` (running cells
+                # out of order). Empty polls return immediately on `zmq.Again`.
+                ui_poll(200)
         except KeyboardInterrupt:
             _update_status("Earthdata Login cancelled.")
             raise
