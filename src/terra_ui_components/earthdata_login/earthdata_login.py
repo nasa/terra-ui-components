@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import importlib.metadata
 import os
 import time
 from enum import Enum
+from typing import Any
 
 import traitlets
 from IPython.core.getipython import get_ipython
@@ -44,6 +46,42 @@ def _in_ipykernel() -> bool:
     shell = get_ipython()
 
     return shell is not None and hasattr(shell, "kernel")
+
+
+def _ensure_ordered_replay(poll_context: Any) -> None:
+    """Work around an `ipykernel 7+` + `jupyter-ui-poll 1.2` cell-reordering race.
+
+    On `ipykernel 7+`, `ZMQStream` can pull the next queued "Run All" cell off
+    the shell `inproc` socket into an asyncio `shell_main` task *before*
+    `ui_events()` starts polling, while `ui_poll()` pulls subsequent cells off
+    the socket into `poll_context._events`. When the current cell finishes,
+    `jupyter-ui-poll`'s `replay()` runs without yielding to those pending tasks
+    and without acquiring `kernel._main_asyncio_lock`—executing later cells
+    ahead of the already-queued cell.
+
+    Yielding one event-loop turn and acquiring `_main_asyncio_lock` before
+    replaying ensures any already-scheduled `shell_main` cell runs first in
+    strict FIFO order, while staying a harmless pass-through on `ipykernel < 7`.
+    """
+    original_replay = getattr(poll_context, "replay", None)
+    if original_replay is None or getattr(
+        poll_context, "_terra_ordered_replay", False
+    ):
+        return
+
+    async def _ordered_replay() -> None:
+        await asyncio.sleep(0)
+        lock = getattr(
+            getattr(poll_context, "_kernel", None), "_main_asyncio_lock", None
+        )
+        if lock is not None:
+            async with lock:
+                await original_replay()
+        else:
+            await original_replay()
+
+    poll_context.replay = _ordered_replay
+    poll_context._terra_ordered_replay = True
 
 
 class AuthStatus(str, Enum):
@@ -352,6 +390,8 @@ class TerraEarthdataLogin(TerraBaseWidget):
                 "Not authenticated. Interactive waiting is not supported in this "
                 "Jupyter kernel; please log in using the widget and re-run this cell."
             ) from err
+
+        _ensure_ordered_replay(poll_context)
 
         status = display(
             Markdown(

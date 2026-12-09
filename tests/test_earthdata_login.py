@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -224,6 +225,37 @@ class TestWaitForAuthentication:
             widget.wait_for_authentication(timeout=1.0, poll_interval=0.01)
 
         assert captured_statuses[-1] == "Earthdata Login cancelled."
+
+    def test_ensure_ordered_replay_waits_for_queued_cell_on_main_lock(self):
+        execution_order: list[str] = []
+
+        async def scenario():
+            lock = asyncio.Lock()
+
+            async def original_replay():
+                execution_order.append("replayed_cell_5")
+
+            poll_context = SimpleNamespace(
+                _kernel=SimpleNamespace(_main_asyncio_lock=lock),
+                replay=original_replay,
+            )
+            edl_module._ensure_ordered_replay(poll_context)
+
+            async def already_queued_cell_4():
+                async with lock:
+                    execution_order.append("queued_cell_4")
+
+            # Simulate Cell 3 holding the kernel lock while Cell 4 is already
+            # scheduled on the event loop and `replay()` is scheduled via post_run_cell.
+            async with lock:
+                cell_4_task = asyncio.create_task(already_queued_cell_4())
+                replay_task = asyncio.create_task(poll_context.replay())
+
+            await asyncio.gather(cell_4_task, replay_task)
+
+        asyncio.run(scenario())
+
+        assert execution_order == ["queued_cell_4", "replayed_cell_5"]
 
 
 class TestAutoWaitOnDisplay:
