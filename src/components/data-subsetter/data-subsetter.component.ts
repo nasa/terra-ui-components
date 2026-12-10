@@ -141,13 +141,24 @@ export default class TerraDataSubsetter extends AuthMixin(
     })
     readConstraintsFromUrl?: boolean = false
 
-    @property({ reflect: true, attribute: 'last-collection-entry-id', converter: undefinedStringConverter })
+    @property({ 
+        reflect: true, 
+        attribute: 'last-collection-entry-id', 
+        converter: undefinedStringConverter 
+    })
     lastCollectionEntryId?: string
 
-    @property({ reflect: true, type: Boolean, attribute: 'show-history-panel' })
+    @property({ 
+        reflect: true, 
+        type: Boolean, 
+        attribute: 'show-history-panel' 
+    })
     showHistoryPanel?: boolean = true
 
-    @property({ reflect: true, attribute: 'job-id' })
+    @property({ 
+        reflect: true, 
+        attribute: 'job-id' 
+    })
     jobId?: string
 
     @property({ attribute: false })
@@ -489,6 +500,7 @@ export default class TerraDataSubsetter extends AuthMixin(
         )
     }
 
+
     #getBackButton(): ReturnType<typeof html> | undefined {
         if (this.collectionWithServices?.collection?.EntryTitle) {
             return html`
@@ -554,7 +566,9 @@ export default class TerraDataSubsetter extends AuthMixin(
         const showMinimizeButton = showJobStatus && !!this.dialog
         const title =
             this.collectionWithServices?.collection?.EntryTitle ?? 
-                (this.lastCollectionEntryId ? "Choose a new collection" : "No data collection selected.  Please choose one!")
+                (this.lastCollectionEntryId ? 
+                    "Choose a new collection" 
+                    : "No data collection selected.  Please choose one!")
 
         const hasCapabilitiesError =
             !this.collectionWithServices &&
@@ -575,14 +589,12 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       ? html`
                                             <div class="header">
                                                         <h1>
-                                                            ${ this.#hasSelectedCollection() ?
-                                                                html ` ${this.#getBackButton()} ` 
+                                                            ${ this.#hasSelectedCollection() 
+                                                                ? html ` ${this.#getBackButton()} ` 
                                                                 : this.#getPreviousCollectionButton()
                                                             }
                                                             ${title}
                                                         </h1>
-
-
                                                 ${
                                                     showMinimizeButton
                                                         ? html`<button
@@ -595,8 +607,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                         : nothing
                                                 }
                                             </div>
-                                            ${ this.#hasSelectedCollection() ? 
-                                                html `<hr class="header-rule">` : nothing 
+                                            ${ this.#hasSelectedCollection() 
+                                                ? html `<hr class="header-rule">` 
+                                                : nothing 
                                             }
                                         `
                                       : nothing
@@ -621,8 +634,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       : nothing
                               }
                               ${
-                                  this.dataAccessMode === 'original' 
-                                  &&
+                                  this.dataAccessMode === 'original' &&
                                   this.#hasSelectedCollection()
                                       ? html`
                                             <div class="section">
@@ -675,13 +687,12 @@ export default class TerraDataSubsetter extends AuthMixin(
                                 slot="label"
                                 style="gap: 8px; font-weight: 600;"
                             >
-                                ${ this.#hasSelectedCollection() ?
-                                    html ` ${this.#getBackButton()} ` 
+                                ${ this.#hasSelectedCollection()
+                                    ? html ` ${this.#getBackButton()} ` 
                                     : this.#getPreviousCollectionButton()
                                 }
                                 ${title}
                             </span>
-
                         `
                         : nothing
                     }
@@ -711,8 +722,9 @@ export default class TerraDataSubsetter extends AuthMixin(
             <div class="container">
                 <div class="header">
                         <h1>
-                            ${ this.#hasSelectedCollection() ?
-                                html ` ${this.#getBackButton()} ` :  this.#getPreviousCollectionButton()
+                            ${ this.#hasSelectedCollection()
+                                ? html ` ${this.#getBackButton()} ` 
+                                :  this.#getPreviousCollectionButton()
                             }
                             ${title}
                         </h1>
@@ -727,8 +739,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                             : nothing
                     }
                 </div>
-                ${ this.#hasSelectedCollection() ? 
-                    html `<hr class="header-rule">` : nothing 
+                ${ this.#hasSelectedCollection() 
+                    ? html `<hr class="header-rule">` 
+                    : nothing 
                 }
                 ${
                     hasCapabilitiesError
@@ -761,7 +774,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                   this.dataAccessMode === 'original' 
                                   &&
                                   this.#hasSelectedCollection()
-                                      ? html`
+                                      ? html `
                                             <div class="section">
                                                 <terra-data-access
                                                     short-name=${
