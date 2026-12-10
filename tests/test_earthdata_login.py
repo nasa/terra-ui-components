@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import asyncio
+import asyncio  # SHIM(jupyter-ui-poll==1.2.0): only used by _ensure_ordered_replay tests
 import os
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -135,9 +135,10 @@ class TestWaitForAuthentication:
 
         assert token == "tok-from-browser"
         assert widget.is_authenticated is True
-        # Two polling ticks (10) followed by the post-auth drain (200) so queued
-        # "Run All" cells are all buffered before jupyter-ui-poll replays them.
-        assert poll_args == [10, 10, 200]
+        # SHIM(jupyter-ui-poll==1.2.0): third element (`1`) comes from
+        # `_drain_pending_shell_messages`'s non-ipykernel-7 fallback; change to
+        # `[10, 10]` if that shim is removed.
+        assert poll_args == [10, 10, 1]
         assert captured_statuses == [
             "Waiting for Earthdata Login... (sign in above or interrupt the kernel to cancel)",
             "Authenticated with Earthdata Login.",
@@ -226,6 +227,7 @@ class TestWaitForAuthentication:
 
         assert captured_statuses[-1] == "Earthdata Login cancelled."
 
+    # SHIM(jupyter-ui-poll==1.2.0): delete the 3 `_ensure_ordered_replay` tests below with the shim.
     def test_ensure_ordered_replay_waits_for_queued_cell_on_main_lock(self):
         execution_order: list[str] = []
 
@@ -256,6 +258,114 @@ class TestWaitForAuthentication:
         asyncio.run(scenario())
 
         assert execution_order == ["queued_cell_4", "replayed_cell_5"]
+
+    def test_ensure_ordered_replay_ignores_readonly_poll_context(self):
+        class _ReadOnlyContext:
+            __slots__ = ("replay",)
+
+            def __init__(self):
+                async def _noop():
+                    pass
+
+                self.replay = _noop
+
+        poll_context = _ReadOnlyContext()
+
+        # Must not raise even though `_terra_ordered_replay` cannot be attached.
+        edl_module._ensure_ordered_replay(poll_context)
+
+    def test_ensure_ordered_replay_runs_directly_without_main_lock(self):
+        called = False
+
+        async def original_replay():
+            nonlocal called
+            called = True
+
+        poll_context = SimpleNamespace(_kernel=SimpleNamespace(), replay=original_replay)
+        edl_module._ensure_ordered_replay(poll_context)
+
+        asyncio.run(poll_context.replay())
+
+        assert called is True
+
+
+# SHIM(jupyter-ui-poll==1.2.0): delete this test class when removing `_drain_pending_shell_messages`.
+class TestDrainPendingShellMessages:
+    @staticmethod
+    def _make_ipykernel7_context(socket):
+        return SimpleNamespace(
+            _kernel=SimpleNamespace(
+                shell_channel_thread=SimpleNamespace(
+                    manager=SimpleNamespace(
+                        _shell_channel_to_main=SimpleNamespace(to_socket=socket)
+                    )
+                )
+            )
+        )
+
+    def test_drains_exact_number_of_queued_messages_past_200(self):
+        remaining = 250
+        poll_args: list[int] = []
+
+        class _FakeSocket:
+            def poll(self, timeout, flags):
+                assert timeout == 0
+                return flags if remaining > 0 else 0
+
+        def fake_ui_poll(n):
+            nonlocal remaining
+            poll_args.append(n)
+            remaining -= 1
+
+        ctx = self._make_ipykernel7_context(_FakeSocket())
+        edl_module._drain_pending_shell_messages(ctx, fake_ui_poll)
+
+        assert remaining == 0
+        assert poll_args == [1] * 250
+
+    def test_does_zero_polls_when_ipykernel7_socket_is_empty(self):
+        poll_calls = 0
+
+        class _EmptySocket:
+            def poll(self, timeout, flags):
+                return 0
+
+        def fake_ui_poll(n):
+            nonlocal poll_calls
+            poll_calls += 1
+
+        ctx = self._make_ipykernel7_context(_EmptySocket())
+        edl_module._drain_pending_shell_messages(ctx, fake_ui_poll)
+
+        assert poll_calls == 0
+
+    def test_respects_max_duration_cap_under_continuous_messages(self, monkeypatch):
+        ticks = iter([0.0, 0.2, 0.6, 1.1])
+        monkeypatch.setattr(edl_module.time, "monotonic", lambda: next(ticks))
+        poll_calls = 0
+
+        class _AlwaysReadySocket:
+            def poll(self, timeout, flags):
+                return flags
+
+        def fake_ui_poll(n):
+            nonlocal poll_calls
+            poll_calls += 1
+
+        ctx = self._make_ipykernel7_context(_AlwaysReadySocket())
+        edl_module._drain_pending_shell_messages(ctx, fake_ui_poll, max_duration=1.0)
+
+        assert poll_calls == 2
+
+    def test_falls_back_to_single_poll_without_ipykernel7_socket(self):
+        poll_args: list[int] = []
+
+        edl_module._drain_pending_shell_messages(
+            SimpleNamespace(_kernel=SimpleNamespace()),
+            lambda n: poll_args.append(n),
+        )
+
+        assert poll_args == [1]
 
 
 class TestAutoWaitOnDisplay:
@@ -345,3 +455,22 @@ class TestAutoWaitOnDisplay:
         widget._ipython_display_()
 
         assert events == ["publish"]
+
+    def test_handles_plain_dict_repr_mimebundle(self, make_widget, monkeypatch):
+        widget, _ = make_widget(authenticated=True, wait=False)
+        published: list[tuple[dict, object]] = []
+
+        monkeypatch.setattr(
+            widget,
+            "_repr_mimebundle_",
+            lambda: {"text/plain": "TerraEarthdataLogin()"},
+        )
+        monkeypatch.setattr(
+            edl_module,
+            "publish_display_data",
+            lambda data, metadata=None: published.append((data, metadata)),
+        )
+
+        widget._ipython_display_()
+
+        assert published == [({"text/plain": "TerraEarthdataLogin()"}, None)]

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import asyncio
+import asyncio  # SHIM(jupyter-ui-poll==1.2.0): only used by _ensure_ordered_replay
 import importlib.metadata
 import os
 import time
@@ -48,20 +48,25 @@ def _in_ipykernel() -> bool:
     return shell is not None and hasattr(shell, "kernel")
 
 
+# --- SHIM(jupyter-ui-poll==1.2.0): delete this block once fixed upstream ---
 def _ensure_ordered_replay(poll_context: Any) -> None:
-    """Work around an `ipykernel 7+` + `jupyter-ui-poll 1.2` cell-reordering race.
+    """Work around an `ipykernel 7+` + `jupyter-ui-poll==1.2.0` cell-reordering race.
 
-    On `ipykernel 7+`, `ZMQStream` can pull the next queued "Run All" cell off
-    the shell `inproc` socket into an asyncio `shell_main` task *before*
-    `ui_events()` starts polling, while `ui_poll()` pulls subsequent cells off
-    the socket into `poll_context._events`. When the current cell finishes,
-    `jupyter-ui-poll`'s `replay()` runs without yielding to those pending tasks
-    and without acquiring `kernel._main_asyncio_lock`—executing later cells
-    ahead of the already-queued cell.
+    External context:
+    On `ipykernel 7+`, `ShellChannelThread` forwards messages to the main thread
+    over an `inproc` ZMQ socket watched by `ZMQStream`. Before `ui_events()`
+    starts polling, `ZMQStream` can already have popped the next queued "Run All"
+    cell into an asyncio `shell_main` task waiting on `kernel._main_asyncio_lock`,
+    while `ui_poll()` pulls subsequent cells off the socket into
+    `poll_context._events`. When the current cell finishes, `jupyter-ui-poll 1.2.0`
+    schedules `replay()` via `asyncio.ensure_future()` without yielding a turn to
+    already-scheduled `shell_main` tasks and without acquiring `_main_asyncio_lock`,
+    allowing later cells to jump ahead of the already-queued cell.
 
-    Yielding one event-loop turn and acquiring `_main_asyncio_lock` before
-    replaying ensures any already-scheduled `shell_main` cell runs first in
-    strict FIFO order, while staying a harmless pass-through on `ipykernel < 7`.
+    Because Python's `asyncio.Lock` is non-reentrant, this workaround is coupled
+    to `jupyter-ui-poll==1.2.0` (pinned in `pyproject.toml`): if an upstream
+    release acquires `_main_asyncio_lock` inside `replay()`, remove this wrapper
+    when bumping the pin.
     """
     original_replay = getattr(poll_context, "replay", None)
     if original_replay is None or getattr(
@@ -70,18 +75,78 @@ def _ensure_ordered_replay(poll_context: Any) -> None:
         return
 
     async def _ordered_replay() -> None:
-        await asyncio.sleep(0)
         lock = getattr(
             getattr(poll_context, "_kernel", None), "_main_asyncio_lock", None
         )
         if lock is not None:
+            # Yield one event-loop turn only on `ipykernel 7+` so any `shell_main`
+            # task already queued by `ZMQStream` enters `_main_asyncio_lock` ahead
+            # of the deferred cells in `poll_context._events`.
+            await asyncio.sleep(0)
             async with lock:
                 await original_replay()
         else:
             await original_replay()
 
-    poll_context.replay = _ordered_replay
-    poll_context._terra_ordered_replay = True
+    # Guard attribute writes so read-only / `__slots__` wrappers or test doubles
+    # cannot crash `wait_for_authentication()`.
+    try:
+        poll_context.replay = _ordered_replay
+        poll_context._terra_ordered_replay = True
+    except (AttributeError, TypeError):
+        return
+
+
+def _drain_pending_shell_messages(
+    poll_context: Any,
+    ui_poll: Any,
+    *,
+    max_duration: float = 1.0,
+) -> None:
+    """Drain queued shell messages into `jupyter-ui-poll`'s replay buffer.
+
+    External context:
+    On `ipykernel 7+`, `jupyter-ui-poll 1.2.0` restores the real `execute_request`
+    handler inside `post_run_cell` and schedules `replay()` asynchronously. Any
+    queued "Run All" `execute_request` still unread on `SubshellManager`'s
+    `_shell_channel_to_main.to_socket` when `wait_for_authentication()` returns
+    can be dispatched by `ZMQStream` ahead of `replay()`.
+
+    Polling `socket.poll(0, zmq.POLLIN)` drains the exact buffered queue with no
+    arbitrary cell-count cap and zero wasted polls when empty. Cross-thread access
+    is safe because `ui_poll(1)` blocks synchronously on `Future.result()`, so
+    `jupyter-ui-poll`'s `AsyncThread` is idle whenever the main thread checks
+    `socket.poll(0)`. `max_duration` prevents an infinite loop under continuous
+    `comm_msg` traffic.
+
+    On `ipykernel < 7` (no `shell_channel_thread`), `kernel.do_one_iteration()`
+    already flushes `shell_stream` in a single call, so `ui_poll(1)` suffices.
+
+    Coupled to `jupyter-ui-poll==1.2.0` (pinned in `pyproject.toml`); delete
+    alongside `_ensure_ordered_replay` once upstream fixes `ipykernel 7+` replay
+    ordering.
+    """
+    kernel = getattr(poll_context, "_kernel", None)
+    manager = getattr(getattr(kernel, "shell_channel_thread", None), "manager", None)
+    socket = getattr(
+        getattr(manager, "_shell_channel_to_main", None), "to_socket", None
+    )
+    if socket is None:
+        ui_poll(1)
+        return
+
+    import zmq
+
+    deadline = time.monotonic() + max_duration
+    try:
+        while socket.poll(0, zmq.POLLIN) and time.monotonic() < deadline:
+            ui_poll(1)
+    except zmq.ZMQError:
+        # Socket closed (e.g., kernel shutting down); nothing left to drain.
+        return
+
+
+# --- END SHIM(jupyter-ui-poll==1.2.0) ---
 
 
 class AuthStatus(str, Enum):
@@ -336,7 +401,14 @@ class TerraEarthdataLogin(TerraBaseWidget):
         if bundle is None:
             return
 
-        data, metadata = bundle
+        # IPython's `_repr_mimebundle_` spec allows returning either a
+        # `(data, metadata)` tuple (`anywidget.AnyWidget`) or a plain `dict`
+        # (base `ipywidgets.Widget`); support both shapes defensively.
+        if isinstance(bundle, tuple):
+            data, metadata = bundle
+        else:
+            data, metadata = bundle, None
+
         publish_display_data(data=data, metadata=metadata)
 
         if self.wait and not self.is_authenticated and _in_ipykernel():
@@ -391,6 +463,7 @@ class TerraEarthdataLogin(TerraBaseWidget):
                 "Jupyter kernel; please log in using the widget and re-run this cell."
             ) from err
 
+        # SHIM(jupyter-ui-poll==1.2.0): delete call when removing `_ensure_ordered_replay`.
         _ensure_ordered_replay(poll_context)
 
         status = display(
@@ -430,14 +503,8 @@ class TerraEarthdataLogin(TerraBaseWidget):
                     ):
                         time.sleep(poll_interval)
 
-                # Drain any remaining queued "Run All" `execute_request`s into
-                # `jupyter-ui-poll`'s replay buffer before exiting. On ipykernel 7+,
-                # `jupyter-ui-poll` restores `execute_request` in `post_run_cell`
-                # and schedules `replay()` asynchronously via `ensure_future()`; if
-                # later cells remain unread on the shell `inproc` socket, ipykernel's
-                # `ZMQStream` can dispatch them ahead of `replay()` (running cells
-                # out of order). Empty polls return immediately on `zmq.Again`.
-                ui_poll(200)
+                # SHIM(jupyter-ui-poll==1.2.0): delete call when removing `_drain_pending_shell_messages`.
+                _drain_pending_shell_messages(poll_context, ui_poll)
         except KeyboardInterrupt:
             _update_status("Earthdata Login cancelled.")
             raise
