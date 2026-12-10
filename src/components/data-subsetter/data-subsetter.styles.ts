@@ -42,18 +42,26 @@ export default css`
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 30px;
-        padding-bottom: 15px;
-        border-bottom: 1px solid var(--terra-border-neutral-default, #e9ecef);
+        margin-bottom: 1rem;
+        /* padding-bottom: 15px; */
+        /* border-bottom: 1px solid var(--terra-border-neutral-default, #e9ecef); */
     }
 
     .header h1 {
-        font-size: 16px;
+        font-size: 1.3rem;
         font-weight: 600;
         color: var(--terra-text-on-default, #555555) !important;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
+    }
+
+    .header-rule {
+        height: 1px;
+        border-width:0;
+        color:#dddddd;
+        background-color:#dddddd;
+        margin-bottom: 1rem;
     }
 
     .minimize-btn {
@@ -452,24 +460,6 @@ export default css`
         font-size: 13px;
     }
 
-    .header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 30px;
-        padding-bottom: 15px;
-        border-bottom: 1px solid var(--terra-border-neutral-default, #e9ecef);
-    }
-
-    .header h1 {
-        font-size: 16px;
-        font-weight: 600;
-        color: var(--terra-color-nasa-blue, #0066cc);
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-    }
-
     .minimize-btn {
         background: none;
         border: none;
@@ -735,7 +725,7 @@ export default css`
     }
 
     .results-container-mini {
-        max-height: 320px;
+        max-height: 37rem;
         overflow-y: auto;
         border-top: 2px solid var(--terra-color-neutral-200, #dee2e6);
         border-bottom: 5px inset var(--terra-color-neutral-400, #f8f9fa);
