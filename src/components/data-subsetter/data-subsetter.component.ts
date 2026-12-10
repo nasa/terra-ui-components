@@ -489,42 +489,6 @@ export default class TerraDataSubsetter extends AuthMixin(
         )
     }
 
-    /* Instead of rendering the svg separately in three places, render it once here and reuse it. */
-    #getDownloadIcon() {
-        return html`
-            <svg xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24" fill="currentColor" class="download-icon">
-                <path fill-rule="evenodd" 
-                d="M12 2.25a.75.75 0 0 1 .75.75v11.69l3.22-3.22a.75.75 0 1 1 1.06 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-4.5-4.5a.75.75 0 1 1 1.06-1.06l3.22 3.22V3a.75.75 0 0 1 .75-.75Zm-9 13.5a.75.75 0 0 1 .75.75v2.25a1.5 1.5 0 0 0 1.5 1.5h13.5a1.5 1.5 0 0 0 1.5-1.5V16.5a.75.75 0 0 1 1.5 0v2.25a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3V16.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd" />
-            </svg>
-        `
-    }
-
-    #getCollectionSearchIcon(): ReturnType<typeof html> | undefined {
-        if (this.collectionWithServices?.collection?.EntryTitle) {
-            return html`
-                <terra-button 
-                    circle 
-                    variant="text"
-                    @click=${() => this.#showCollectionSearchForm()} 
-                    title="Pick a different collection">
-                    <slot name="label">
-                        <svg xmlns="http://www.w3.org/2000/svg" 
-                            viewBox="0 0 24 24" 
-                            class="show-collection-search-icon"
-                            fill="currentColor"
-                            style="margin-top: -2px;"
-                            >
-                            <path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd" />
-                        </svg>
-                    </slot>
-                </terra-button>
-            `
-        }
-        return undefined
-    }
-
-
     #getBackButton(): ReturnType<typeof html> | undefined {
         if (this.collectionWithServices?.collection?.EntryTitle) {
             return html`
