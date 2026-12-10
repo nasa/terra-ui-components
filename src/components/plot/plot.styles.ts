@@ -5,8 +5,31 @@ export default css`
         display: block;
     }
 
-    :host::part(base) {
+    [part='base'] {
         aspect-ratio: 16 / 9;
+    }
+
+    :host([fill]) {
+        width: 100%;
+        height: 100%;
+    }
+
+    :host([fill]) [part='base'] {
+        aspect-ratio: auto;
+        width: 100%;
+        height: 100%;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+        position: absolute !important;
+        clip-path: inset(50%) !important;
+        overflow: hidden !important;
+        width: 1px !important;
+        height: 1px !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        white-space: nowrap !important;
     }
 
     /**
@@ -28,9 +51,11 @@ export default css`
     .js-plotly-plot .plotly button {
         font-family: 'Open Sans', verdana, arial, sans-serif;
     }
-    .js-plotly-plot .plotly input:focus,
-    .js-plotly-plot .plotly button:focus {
-        outline: none;
+    .js-plotly-plot .plotly input:focus-visible,
+    .js-plotly-plot .plotly button:focus-visible {
+        outline: var(--terra-focus-ring, 3px solid var(--terra-focus-ring-color, #0b3d91));
+        outline-offset: var(--terra-focus-ring-offset, 2px);
+        border-radius: 3px;
     }
     .js-plotly-plot .plotly a {
         text-decoration: none;
@@ -123,22 +148,23 @@ export default css`
         top: 2px;
         right: 2px;
     }
-    .js-plotly-plot .plotly .ease-bg {
-        -webkit-transition: background-color 0.3s ease 0s;
-        -moz-transition: background-color 0.3s ease 0s;
-        -ms-transition: background-color 0.3s ease 0s;
-        -o-transition: background-color 0.3s ease 0s;
-        transition: background-color 0.3s ease 0s;
-    }
     .js-plotly-plot .plotly .modebar--hover > :not(.watermark) {
         opacity: 0;
-        -webkit-transition: opacity 0.3s ease 0s;
-        -moz-transition: opacity 0.3s ease 0s;
-        -ms-transition: opacity 0.3s ease 0s;
-        -o-transition: opacity 0.3s ease 0s;
-        transition: opacity 0.3s ease 0s;
     }
-    .js-plotly-plot .plotly:hover .modebar--hover .modebar-group {
+    @media (prefers-reduced-motion: no-preference) {
+        .js-plotly-plot .plotly .ease-bg {
+            transition: background-color 0.3s ease 0s;
+        }
+        .js-plotly-plot .plotly .modebar--hover > :not(.watermark) {
+            transition: opacity 0.3s ease 0s;
+        }
+    }
+    @media (hover: hover) {
+        .js-plotly-plot .plotly:hover .modebar--hover .modebar-group {
+            opacity: 1;
+        }
+    }
+    .js-plotly-plot .plotly:focus-within .modebar--hover .modebar-group {
         opacity: 1;
     }
     .js-plotly-plot .plotly .modebar-group {
@@ -152,18 +178,33 @@ export default css`
     }
     .js-plotly-plot .plotly .modebar-btn {
         position: relative;
-        font-size: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-inline-size: 24px;
+        min-block-size: 24px;
+        font-size: 18px;
         padding: 3px 4px;
-        /* display: inline-block; including this breaks 3d interaction in .embed mode. Chrome bug? */
         cursor: pointer;
         line-height: normal;
         box-sizing: border-box;
         background: none;
-        border: none;
+        border: 1px solid transparent;
+        border-radius: 3px;
+    }
+    .js-plotly-plot .plotly .modebar-btn[aria-pressed='true'] {
+        background-color: var(--terra-color-carbon-10, rgba(11, 61, 145, 0.12));
+        border-color: var(--terra-color-nasa-blue, #0b3d91);
+    }
+    @media (pointer: coarse) {
+        .js-plotly-plot .plotly .modebar-btn {
+            min-inline-size: 40px;
+            min-block-size: 40px;
+            padding: 8px;
+        }
     }
     .js-plotly-plot .plotly .modebar-btn svg {
         position: relative;
-        top: 2px;
     }
     .js-plotly-plot .plotly .modebar.vertical {
         display: flex;
@@ -182,8 +223,7 @@ export default css`
         padding-bottom: 8px;
     }
     .js-plotly-plot .plotly .modebar.vertical .modebar-group .modebar-btn {
-        display: block;
-        text-align: center;
+        display: flex;
     }
     .js-plotly-plot .plotly [data-title] {
         /**
@@ -193,10 +233,6 @@ export default css`
     .js-plotly-plot .plotly [data-title]:before,
     .js-plotly-plot .plotly [data-title]:after {
         position: absolute;
-        -webkit-transform: translate3d(0, 0, 0);
-        -moz-transform: translate3d(0, 0, 0);
-        -ms-transform: translate3d(0, 0, 0);
-        -o-transform: translate3d(0, 0, 0);
         transform: translate3d(0, 0, 0);
         display: none;
         opacity: 0;
@@ -205,8 +241,15 @@ export default css`
         top: 110%;
         right: 50%;
     }
-    .js-plotly-plot .plotly [data-title]:hover:before,
-    .js-plotly-plot .plotly [data-title]:hover:after {
+    @media (hover: hover) {
+        .js-plotly-plot .plotly [data-title]:hover:before,
+        .js-plotly-plot .plotly [data-title]:hover:after {
+            display: block;
+            opacity: 1;
+        }
+    }
+    .js-plotly-plot .plotly [data-title]:focus-visible:before,
+    .js-plotly-plot .plotly [data-title]:focus-visible:after {
         display: block;
         opacity: 1;
     }
@@ -217,13 +260,14 @@ export default css`
         border: 6px solid transparent;
         z-index: 1002;
         margin-top: -12px;
-        border-bottom-color: #69738a;
+        border-bottom-color: #475066;
         margin-right: -6px;
     }
     .js-plotly-plot .plotly [data-title]:after {
         content: attr(data-title);
-        background: #69738a;
+        background: #475066;
         color: white;
+        border: 1px solid transparent;
         padding: 8px 10px;
         font-size: 12px;
         line-height: 12px;
@@ -238,9 +282,30 @@ export default css`
     }
     .js-plotly-plot .plotly .vertical [data-title]:before {
         border: 6px solid transparent;
-        border-left-color: #69738a;
+        border-left-color: #475066;
         margin-top: 8px;
         margin-right: -30px;
+    }
+
+    @media (forced-colors: active) {
+        .js-plotly-plot .plotly .modebar-btn {
+            color: ButtonText;
+            forced-color-adjust: none;
+        }
+        .js-plotly-plot .plotly .modebar-btn[aria-pressed='true'] {
+            background-color: Highlight;
+            border-color: Highlight;
+            color: HighlightText;
+        }
+        .js-plotly-plot .plotly .modebar-btn:focus-visible {
+            outline: 2px solid Highlight;
+        }
+        .js-plotly-plot .plotly .modebar-btn svg path {
+            fill: currentColor;
+        }
+        .js-plotly-plot .plotly [data-title]:after {
+            border-color: CanvasText;
+        }
     }
 
     .plotly-notifier {
@@ -261,8 +326,8 @@ export default css`
         border: 1px solid #fff;
         z-index: 3000;
         margin: 0;
-        background-color: #8c97af;
-        background-color: rgba(140, 151, 175, 0.9);
+        background-color: #475066;
+        background-color: rgba(71, 80, 102, 0.95);
         color: #fff;
         padding: 10px;
         overflow-wrap: break-word;

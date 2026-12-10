@@ -1,9 +1,7 @@
 import type { StatusRenderer } from '@lit/task'
 import { initialState, Task } from '@lit/task'
 import type { ReactiveControllerHost } from 'lit'
-// @ts-expect-error
-import type { Data, PlotData } from 'plotly.js-dist-min'
-import * as Plotly from 'plotly.js-dist-min'
+import type { PlotTrace } from '../plot/plot.types.js'
 import type { SubsetJobError, SubsetJobStatus } from '../../apis/harmony.api.js'
 import { FINAL_STATUSES, harmonyApi, Status } from '../../apis/harmony.api.js'
 import { CollectionController } from '../../controllers/collection.controller.js'
@@ -34,7 +32,7 @@ const HARMONY_STATUS_WAIT_INTERVAL_MS = 300
 const MAX_CONCEPT_ID_WAIT_MS = 10000
 const MAX_GAP_FILL_PASSES = 4
 
-export const plotlyDefaultData: Partial<PlotData> = {
+export const plotlyDefaultData: PlotTrace = {
     // holds the default Plotly configuration options.
     // see https://plotly.com/javascript/time-series/
     type: 'scatter',
@@ -51,7 +49,7 @@ export class TimeSeriesController {
     #harmonyRequestController: HarmonyRequestController
 
     host: ReactiveControllerHost & TerraTimeSeries & QueryClientHost
-    emptyPlotData: Partial<Data>[] = [
+    emptyPlotData: PlotTrace[] = [
         {
             ...plotlyDefaultData,
             x: [],
@@ -59,11 +57,11 @@ export class TimeSeriesController {
         },
     ]
 
-    task: Task<readonly unknown[], Partial<Data>[]>
+    task: Task<readonly unknown[], PlotTrace[]>
 
     //? we want to KEEP the last fetched data when a user cancels, not revert back to an empty plot
     //? Lit behavior is to set the task.value to undefined when aborted
-    lastTaskValue: Partial<Data>[] | undefined
+    lastTaskValue: PlotTrace[] | undefined
 
     metadata: TimeSeriesMetadata
 
@@ -791,7 +789,7 @@ export class TimeSeriesController {
         })
     }
 
-    render(renderFunctions: StatusRenderer<Partial<Data>[]>) {
+    render(renderFunctions: StatusRenderer<PlotTrace[]>) {
         return this.task.render(renderFunctions)
     }
 
@@ -1051,17 +1049,20 @@ export class TimeSeriesController {
         // Give Plotly time to finish rendering
         await this.#sleep(delayMs)
 
-        const plotEl = this.host.plot?.base
-        if (!plotEl) {
+        const plot = this.host.plot
+        if (!plot) {
             return
         }
 
         try {
-            const dataUrl = await Plotly.toImage(plotEl as Plotly.PlotlyHTMLElement, {
+            const dataUrl = await plot.toImage({
                 format: 'jpeg',
                 width: 500,
                 height: 500,
             })
+            if (!dataUrl) {
+                return
+            }
 
             const img = new Image()
             img.src = dataUrl
