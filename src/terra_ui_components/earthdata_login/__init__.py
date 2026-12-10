@@ -1,3 +1,4 @@
-from .earthdata_login import TerraEarthdataLogin
+from .earthdata_login import AuthStatus, TerraEarthdataLogin
 
-__all__ = ["TerraEarthdataLogin"]
+__all__ = ["AuthStatus", "TerraEarthdataLogin"]
+
