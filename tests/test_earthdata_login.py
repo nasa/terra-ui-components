@@ -261,6 +261,18 @@ class TestWaitForAuthentication:
 
     def test_ensure_ordered_replay_ignores_readonly_poll_context(self):
         class _ReadOnlyContext:
+            @property
+            def replay(self):
+                async def _noop():
+                    pass
+
+                return _noop
+
+        # Must not raise when `replay` itself cannot be reassigned.
+        edl_module._ensure_ordered_replay(_ReadOnlyContext())
+
+    def test_ensure_ordered_replay_is_idempotent_on_slotted_poll_context(self):
+        class _SlottedContext:
             __slots__ = ("replay",)
 
             def __init__(self):
@@ -269,10 +281,13 @@ class TestWaitForAuthentication:
 
                 self.replay = _noop
 
-        poll_context = _ReadOnlyContext()
+        poll_context = _SlottedContext()
 
-        # Must not raise even though `_terra_ordered_replay` cannot be attached.
         edl_module._ensure_ordered_replay(poll_context)
+        first_wrapped = poll_context.replay
+        edl_module._ensure_ordered_replay(poll_context)
+
+        assert poll_context.replay is first_wrapped
 
     def test_ensure_ordered_replay_runs_directly_without_main_lock(self):
         called = False

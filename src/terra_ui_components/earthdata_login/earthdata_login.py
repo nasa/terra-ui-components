@@ -70,7 +70,7 @@ def _ensure_ordered_replay(poll_context: Any) -> None:
     """
     original_replay = getattr(poll_context, "replay", None)
     if original_replay is None or getattr(
-        poll_context, "_terra_ordered_replay", False
+        original_replay, "_terra_ordered_replay", False
     ):
         return
 
@@ -88,11 +88,14 @@ def _ensure_ordered_replay(poll_context: Any) -> None:
         else:
             await original_replay()
 
-    # Guard attribute writes so read-only / `__slots__` wrappers or test doubles
-    # cannot crash `wait_for_authentication()`.
+    # Tag the wrapper itself (not `poll_context`) so patching is a single atomic
+    # write and `__slots__ = ("replay",)` wrappers cannot end up half-patched.
+    _ordered_replay._terra_ordered_replay = True  # type: ignore[attr-defined]
+
+    # Guard the attribute write so read-only wrappers or test doubles cannot
+    # crash `wait_for_authentication()`.
     try:
         poll_context.replay = _ordered_replay
-        poll_context._terra_ordered_replay = True
     except (AttributeError, TypeError):
         return
 

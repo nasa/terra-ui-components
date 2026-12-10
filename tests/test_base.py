@@ -77,16 +77,15 @@ class TestTerraBaseWidgetAutoloader:
         )
 
         cdn_esm = _DummyWidget()._esm
-        assert (
-            f"import('{cdn_autoloader}').then(mod => mod.discover?.(root))" in cdn_esm
-        )
+        assert f"import('{cdn_autoloader}')" in cdn_esm
+        assert ".then(mod => mod.discover?.(root))" in cdn_esm
+        assert ".catch(err =>" in cdn_esm
 
         TerraBaseWidget.set_local_mode(True)
         local_esm = _DummyWidget()._esm
-        assert (
-            f"import('{local_autoloader}').then(mod => mod.discover?.(root))"
-            in local_esm
-        )
+        assert f"import('{local_autoloader}')" in local_esm
+        assert ".then(mod => mod.discover?.(root))" in local_esm
+        assert ".catch(err =>" in local_esm
         assert "cdn.jsdelivr.net" not in local_esm
 
     @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

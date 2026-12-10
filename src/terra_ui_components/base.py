@@ -91,7 +91,11 @@ class TerraBaseWidget(anywidget.AnyWidget):
         // Calling `terraDiscover(el)` triggers `discover()` inside the widget root
         // while keeping the `<script>` tag above so `getBasePath()` still resolves.
         const terraDiscover = root =>
-            import('{autoloader_url}').then(mod => mod.discover?.(root));
+            import('{autoloader_url}')
+                .then(mod => mod.discover?.(root))
+                .catch(err =>
+                    console.error('Failed to discover Terra components:', err)
+                );
 
         {cls.__AUTOLOADER_END}
         """)
