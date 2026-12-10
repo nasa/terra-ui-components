@@ -241,6 +241,11 @@ class TerraEarthdataLogin(TerraBaseWidget):
         */
         el.appendChild(component)
 
+        // Trigger autoloader discovery inside `el` for Shadow DOM hosts (e.g., marimo)
+        // where the document-level MutationObserver cannot see appended children.
+        // No-op in Jupyter once `<terra-earthdata-login>` is already registered.
+        terraDiscover(el)
+
         // Belt-and-suspenders fallback in case auth settled before the custom
         // element upgraded. Supports both AuthMixin shapes (`component.user`
         // and legacy `component.authState?.user`).

@@ -86,5 +86,12 @@ class TerraBaseWidget(anywidget.AnyWidget):
             );
         }}
 
+        // The autoloader's MutationObserver watches `document.documentElement`
+        // and cannot cross Shadow DOM boundaries (e.g., marimo's `<marimo-anywidget>`).
+        // Calling `terraDiscover(el)` triggers `discover()` inside the widget root
+        // while keeping the `<script>` tag above so `getBasePath()` still resolves.
+        const terraDiscover = root =>
+            import('{autoloader_url}').then(mod => mod.discover?.(root));
+
         {cls.__AUTOLOADER_END}
         """)

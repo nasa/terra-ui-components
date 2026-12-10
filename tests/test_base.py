@@ -67,6 +67,28 @@ class TestTerraBaseWidgetAutoloader:
             assert "document.head.querySelector('link[href=" in esm
             assert "document.head.querySelector('script[src=" in esm
 
+    def test_defines_shadow_dom_discovery_helper_for_active_mode(self):
+        cdn_autoloader = (
+            f"https://cdn.jsdelivr.net/npm/@nasa-terra/components@{PACKAGE_VERSION}"
+            "/cdn/terra-ui-components-autoloader.js"
+        )
+        local_autoloader = (
+            "http://localhost:4000/dist/terra-ui-components-autoloader.js"
+        )
+
+        cdn_esm = _DummyWidget()._esm
+        assert (
+            f"import('{cdn_autoloader}').then(mod => mod.discover?.(root))" in cdn_esm
+        )
+
+        TerraBaseWidget.set_local_mode(True)
+        local_esm = _DummyWidget()._esm
+        assert (
+            f"import('{local_autoloader}').then(mod => mod.discover?.(root))"
+            in local_esm
+        )
+        assert "cdn.jsdelivr.net" not in local_esm
+
     @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
     def test_generated_esm_is_valid_js(self):
         for use_local in (False, True):
