@@ -677,22 +677,16 @@ export default class TerraDataSubsetter extends AuthMixin(
         if (this.dialog) {
             return html`
                 <terra-dialog id=${this.dialog} style="--title-font-size: 16px;">
-                    ${  this.collectionEntryId ?
-                        html `
-                            <span
-                                slot="label"
-                                style="gap: 8px; font-weight: 600;"
-                            >
-                                ${ this.#hasSelectedCollection()
-                                    ? html ` ${this.#getBackButton()} ` 
-                                    : this.#getPreviousCollectionButton()
-                                }
-                                ${title}
-                            </span>
-                        `
-                        : nothing
-                    }
-                    
+                    <span
+                        slot="label"
+                        style="gap: 8px; font-weight: 600;"
+                        >
+                        ${ this.#hasSelectedCollection()
+                            ? html ` ${this.#getBackButton()} ` 
+                            : this.#getPreviousCollectionButton()
+                        }
+                        ${title}
+                    </span>
                     ${
                         showMinimizeButton
                             ? html`
