@@ -158,14 +158,12 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
         return this.#collectionController.isSubDaily
     }
 
-    get granuleMinDate(): Date | null {
-        const minDateStr = this.#collectionController.sampling?.data?.minDate
-        return minDateStr ? new Date(minDateStr) : null
+    get granuleMinDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.minDate
     }
 
-    get granuleMaxDate(): Date | null {
-        const maxDateStr = this.#collectionController.sampling?.data?.maxDate
-        return maxDateStr ? new Date(maxDateStr) : null
+    get granuleMaxDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.maxDate
     }
 
     get spatialConstraints(): string {
@@ -783,6 +781,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                             <terra-spatial-picker
                                 ${ref(this.spatialPickerRef)}
                                 hide-label
+                                hide-input-icon=true
                                 inline
                                 no-world-wrap
                                 .spatialConstraints=${this.spatialConstraints}
@@ -921,6 +920,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Python Script
                                   </terra-menu-item>
+                                  <!-- hide until we have an appropriate endpoint for EDD
                                   <terra-menu-item value="earthdata-download">
                                       <svg
                                           slot="prefix"
@@ -947,6 +947,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Earthdata Download
                                   </terra-menu-item>
+                                -->
                               </terra-menu>
                           </terra-dropdown>
                       </div>
@@ -975,6 +976,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Python Script
                                   </terra-menu-item>
+                                  <!-- hide until we have an appropriate endpoint for EDD
                                   <terra-menu-item value="earthdata-download">
                                       <svg
                                           slot="prefix"
@@ -1001,6 +1003,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Earthdata Download
                                   </terra-menu-item>
+                                -->
                               </terra-menu>
                           </terra-dropdown>
                       </div>
