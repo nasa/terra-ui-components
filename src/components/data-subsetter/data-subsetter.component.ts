@@ -141,11 +141,7 @@ export default class TerraDataSubsetter extends AuthMixin(
     })
     readConstraintsFromUrl?: boolean = false
 
-    @property({ 
-        reflect: true, 
-        attribute: 'last-collection-entry-id', 
-        converter: undefinedStringConverter 
-    })
+    @state()
     lastCollectionEntryId?: string
 
     @property({ 
