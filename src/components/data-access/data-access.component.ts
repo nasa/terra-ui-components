@@ -158,14 +158,12 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
         return this.#collectionController.isSubDaily
     }
 
-    get granuleMinDate(): Date | null {
-        const minDateStr = this.#collectionController.sampling?.data?.minDate
-        return minDateStr ? new Date(minDateStr) : null
+    get granuleMinDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.minDate
     }
 
-    get granuleMaxDate(): Date | null {
-        const maxDateStr = this.#collectionController.sampling?.data?.maxDate
-        return maxDateStr ? new Date(maxDateStr) : null
+    get granuleMaxDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.maxDate
     }
 
     get spatialConstraints(): string {
