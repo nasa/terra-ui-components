@@ -22,7 +22,7 @@ describe('<terra-data-rods>', () => {
         ) as HTMLElement & { location?: string }
         const variable = el.shadowRoot?.querySelector('terra-variable-combobox')
 
-        expect(series.location).to.equal('10,20')
+        expect(series.location).to.equal('10.0000,20.0000')
         picker.clear()
         await picker.updateComplete
         await el.updateComplete
