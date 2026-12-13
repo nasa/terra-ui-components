@@ -202,6 +202,7 @@ export default class TerraSpatialPicker extends TerraElement {
         const detail = event.detail
 
         if (detail.cause === 'clear') {
+            event.stopPropagation()
             this._clearValue()
             return
         }
@@ -330,9 +331,11 @@ export default class TerraSpatialPicker extends TerraElement {
     private _clearValue() {
         this.error = ''
         this.mapValue = undefined
+        this.initialValue = ''
         this.terraInput?.setCustomValidity('')
         if (this.terraInput) this.terraInput.value = ''
         this._updateURLParam(null)
+        this.emit('terra-map-change', { detail: { cause: 'clear' } })
     }
 
     private _emitChange(value: LatLng | LatLngBounds) {
