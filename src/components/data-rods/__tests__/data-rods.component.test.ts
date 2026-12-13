@@ -7,10 +7,12 @@ type TestDataRodsElement = HTMLElement & {
 
 describe('<terra-data-rods>', () => {
     it('clears stored coordinates and prevents reusing them on variable change', async () => {
-        const el = await fixture<TestDataRodsElement & {
-            location?: string
-            variableEntryId?: string
-        }>(html`<terra-data-rods location="10,20"></terra-data-rods>`)
+        const el = await fixture<
+            TestDataRodsElement & {
+                location?: string
+                variableEntryId?: string
+            }
+        >(html`<terra-data-rods location="10,20"></terra-data-rods>`)
 
         const picker = el.shadowRoot?.querySelector(
             'terra-spatial-picker'
