@@ -64,16 +64,16 @@ export default class TerraSpatialPicker extends TerraElement {
         | LatLng
         | LatLngBounds = ''
 
-    @property({ 
-        attribute: 'hide-label', 
-        type: Boolean 
-    }) 
+    @property({
+        attribute: 'hide-label',
+        type: Boolean
+    })
     hideLabel: boolean = false
 
-    @property({ 
-        attribute: 'hide-input-icon', 
-        type: Boolean 
-    }) 
+    @property({
+        attribute: 'hide-input-icon',
+        type: Boolean
+    })
     hideInputIcon: boolean = false
 
     @property() label: string = 'Select Region'
@@ -451,7 +451,7 @@ export default class TerraSpatialPicker extends TerraElement {
                 }
                 ${
                     !this.hideInputIcon
-                        ? html `
+                        ? html`
                             <svg
                                 class="spatial-picker__input_icon"
                                 xmlns="http://www.w3.org/2000/svg"

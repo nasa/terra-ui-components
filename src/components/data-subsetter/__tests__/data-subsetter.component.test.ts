@@ -428,9 +428,10 @@ describe('<terra-data-subsetter> harmony request errors', () => {
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
-                | HTMLButtonElement
-                | undefined
+            ).find(
+                (button: HTMLButtonElement) => 
+                    button.textContent?.trim() === 'Get Data'
+            ) as | HTMLButtonElement | undefined
 
             expect(getDataButton).to.exist
             getDataButton?.click()
@@ -543,9 +544,10 @@ describe('<terra-data-subsetter> anonymous access limiting', () => {
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
-                | HTMLButtonElement
-                | undefined
+            ).find(
+                (button: HTMLButtonElement) => 
+                    button.textContent?.trim() === 'Get Data'
+            ) as | HTMLButtonElement | undefined
 
             expect(getDataButton).to.exist
             getDataButton?.click()
@@ -670,7 +672,9 @@ describe('<terra-data-subsetter> duplicate submission prevention', () => {
         HarmonyRequestController.prototype.startJob = (async () => {
             startJobCallCount++
             return new Promise(resolve => {
-                resolveStartJob = resolve as unknown as (job: { jobID: string }) => void
+                resolveStartJob = resolve as unknown as (job: { 
+                    jobID: string 
+                }) => void
             })
         }) as typeof HarmonyRequestController.prototype.startJob
 
@@ -937,9 +941,9 @@ describe('<terra-data-subsetter> recent date range default', () => {
 
         const resetAllButton = Array.from(
             el.shadowRoot?.querySelectorAll('button') ?? []
-        ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Reset All') as
-            | HTMLButtonElement
-            | undefined
+        ).find(
+            (button: HTMLButtonElement) => button.textContent?.trim() === 'Reset All'
+        ) as | HTMLButtonElement | undefined
 
         expect(resetAllButton).to.exist
         resetAllButton?.click()
