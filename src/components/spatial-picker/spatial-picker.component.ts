@@ -66,13 +66,13 @@ export default class TerraSpatialPicker extends TerraElement {
 
     @property({
         attribute: 'hide-label',
-        type: Boolean
+        type: Boolean,
     })
     hideLabel: boolean = false
 
     @property({
         attribute: 'hide-input-icon',
-        type: Boolean
+        type: Boolean,
     })
     hideInputIcon: boolean = false
 

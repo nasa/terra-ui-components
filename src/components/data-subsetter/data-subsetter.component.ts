@@ -586,7 +586,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                             <div class="header">
                                                 <h1>
                                                     ${ this.#hasSelectedCollection() 
-                                                        ? html ` ${this.#getBackButton()} ` 
+                                                        ? html` ${this.#getBackButton()} ` 
                                                         : this.#getPreviousCollectionButton()
                                                     }
                                                     ${title}
@@ -604,7 +604,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                 }
                                             </div>
                                             ${ this.#hasSelectedCollection() 
-                                                ? html `<hr class="header-rule">` 
+                                                ? html`<hr class="header-rule">` 
                                                 : nothing 
                                             }
                                         `
@@ -682,7 +682,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                         style="gap: 8px; font-weight: 600;"
                         >
                         ${ this.#hasSelectedCollection()
-                            ? html ` ${this.#getBackButton()} ` 
+                            ? html` ${this.#getBackButton()} ` 
                             : this.#getPreviousCollectionButton()
                         }
                         ${title}
@@ -713,7 +713,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                 <div class="header">
                         <h1>
                             ${ this.#hasSelectedCollection()
-                                ? html ` ${this.#getBackButton()} ` 
+                                ? html` ${this.#getBackButton()} ` 
                                 :  this.#getPreviousCollectionButton()
                             }
                             ${title}
@@ -731,7 +731,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                 </div>
                 ${ 
                     this.#hasSelectedCollection() 
-                        ? html `<hr class="header-rule">` 
+                        ? html`<hr class="header-rule">` 
                         : nothing 
                 }
                 ${
@@ -764,7 +764,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                               ${
                                   this.dataAccessMode === 'original' &&
                                   this.#hasSelectedCollection()
-                                      ? html `
+                                      ? html`
                                             <div class="section">
                                                 <terra-data-access
                                                     short-name=${
