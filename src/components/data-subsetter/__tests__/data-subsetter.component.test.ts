@@ -428,7 +428,7 @@ describe('<terra-data-subsetter> harmony request errors', () => {
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find(button => button.textContent?.trim() === 'Get Data') as
+            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
                 | HTMLButtonElement
                 | undefined
 
@@ -543,7 +543,7 @@ describe('<terra-data-subsetter> anonymous access limiting', () => {
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find(button => button.textContent?.trim() === 'Get Data') as
+            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
                 | HTMLButtonElement
                 | undefined
 
@@ -670,7 +670,7 @@ describe('<terra-data-subsetter> duplicate submission prevention', () => {
         HarmonyRequestController.prototype.startJob = (async () => {
             startJobCallCount++
             return new Promise(resolve => {
-                resolveStartJob = resolve
+                resolveStartJob = resolve as unknown as (job: { jobID: string }) => void
             })
         }) as typeof HarmonyRequestController.prototype.startJob
 
@@ -937,7 +937,7 @@ describe('<terra-data-subsetter> recent date range default', () => {
 
         const resetAllButton = Array.from(
             el.shadowRoot?.querySelectorAll('button') ?? []
-        ).find(button => button.textContent?.trim() === 'Reset All') as
+        ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Reset All') as
             | HTMLButtonElement
             | undefined
 
@@ -1037,7 +1037,7 @@ describe('<terra-data-subsetter> paused job handling', () => {
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find(button => button.textContent?.trim() === 'Get Data') as
+            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
                 | HTMLButtonElement
                 | undefined
 
@@ -1095,7 +1095,7 @@ describe('<terra-data-subsetter> paused job handling', () => {
         try {
             const resumeButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find(button => button.textContent?.trim() === 'Resume') as
+            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Resume') as
                 | HTMLButtonElement
                 | undefined
 
@@ -1415,7 +1415,7 @@ describe('<terra-data-subsetter> web links pagination and scroll behavior', () =
 
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
-            ).find(button => button.textContent?.trim() === 'Get Data') as
+            ).find((button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data') as
                 | HTMLButtonElement
                 | undefined
 
@@ -1713,7 +1713,7 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
 
         await elementUpdated(el)
 
-        expect(el.shadowRoot?.textContent).to.include('Search for Collection')
+        expect(el.shadowRoot?.textContent).to.include('No data collection selected. Please choose one!')
 
         const searchInput = el.shadowRoot?.querySelector('#search-input')
         expect(searchInput).to.exist
@@ -2041,7 +2041,7 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
 
         expect(el.collectionSearchResultsVisible).to.be.true
 
-        el.shadowRoot?.querySelector<HTMLElement>('.result-item-mini')?.click()
+        ;(el.shadowRoot?.querySelector('.result-item-mini') as HTMLElement | null)?.click()
 
         await elementUpdated(el)
 
