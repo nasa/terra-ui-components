@@ -429,7 +429,7 @@ describe('<terra-data-subsetter> harmony request errors', () => {
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
             ).find(
-                (button: HTMLButtonElement) => 
+                (button: HTMLButtonElement) =>
                     button.textContent?.trim() === 'Get Data'
             ) as HTMLButtonElement | undefined
 
@@ -545,7 +545,7 @@ describe('<terra-data-subsetter> anonymous access limiting', () => {
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
             ).find(
-                (button: HTMLButtonElement) => 
+                (button: HTMLButtonElement) =>
                     button.textContent?.trim() === 'Get Data'
             ) as HTMLButtonElement | undefined
 
@@ -943,7 +943,7 @@ describe('<terra-data-subsetter> recent date range default', () => {
             el.shadowRoot?.querySelectorAll('button') ?? []
         ).find(
             (button: HTMLButtonElement) => button.textContent?.trim() === 'Reset All'
-        ) as | HTMLButtonElement | undefined
+        ) as HTMLButtonElement | undefined
 
         expect(resetAllButton).to.exist
         resetAllButton?.click()
@@ -1042,8 +1042,9 @@ describe('<terra-data-subsetter> paused job handling', () => {
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
             ).find(
-                (button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data'
-            ) as HTMLButtonElement | undefined
+                (button: HTMLButtonElement) =>
+                    button.textContent?.trim() === 'Get Data'
+                ) as HTMLButtonElement | undefined
 
             expect(getDataButton).to.exist
             getDataButton?.click()
@@ -1420,7 +1421,8 @@ describe('<terra-data-subsetter> web links pagination and scroll behavior', () =
             const getDataButton = Array.from(
                 el.shadowRoot?.querySelectorAll('button') ?? []
             ).find(
-                (button: HTMLButtonElement) => button.textContent?.trim() === 'Get Data'
+                (button: HTMLButtonElement) =>
+                    button.textContent?.trim() === 'Get Data'
             ) as HTMLButtonElement | undefined
 
             getDataButton?.click()
