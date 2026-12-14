@@ -725,7 +725,7 @@ export default css`
     }
 
     .results-container-mini {
-        max-height: 37rem;
+        max-height: 25rem;
         overflow-y: auto;
         border-top: 2px solid var(--terra-color-neutral-200, #dee2e6);
         border-bottom: 5px inset var(--terra-color-neutral-400, #f8f9fa);

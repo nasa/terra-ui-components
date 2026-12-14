@@ -548,6 +548,7 @@ export default class TerraDataSubsetter extends AuthMixin(
         this.shortName = undefined
         this.version = undefined
         this.showCollectionSearch = true
+        this.collectionSearchResultsVisible = true
     }
 
     #hideCollectionSearchForm() {
@@ -1254,7 +1255,6 @@ export default class TerraDataSubsetter extends AuthMixin(
     #renderSearchForCollection() {
         const searchResults = this.#collectionSearchController.result?.data?.items
         const searchLoading = this.#collectionSearchController.result?.isFetching
-
         return html`
             <div class="search-container-mini">
                 <terra-input
