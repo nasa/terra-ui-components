@@ -219,11 +219,21 @@ Use a `"type": "geotiff"` entry in `layers` to load any standalone GeoTIFF or Cl
 
 ```html:preview
 <terra-map
-    layers='[{ "type": "geotiff", "name": "my-data", "url": "/assets/examples/giovanni.tif", "colorMapName": "viridis", "fitView": true }]'
+    layers='[{ "type": "geotiff", "name": "my-data", "url": "/assets/examples/giovanni.tif", "colorMapName": "viridis", "opacity": 0.9, "projection": "EPSG:4326", "fitView": true }]'
 ></terra-map>
 ```
 
-Once built, the layer's computed data range, colormap stops, and legend entries are available via `getGeoTiffLayerInfo(name)` — handy for rendering a legend:
+Configurable options on a GeoTIFF layer entry include:
+
+- `url`: Direct URL to a GeoTIFF or blob object URL (`URL.createObjectURL(blob)`).
+- `projection`: Coordinate projection of the raster (e.g. `'EPSG:4326'`). If omitted, read from GeoTIFF metadata or defaults to `'EPSG:4326'`.
+- `opacity`: Number from `0` to `1`. Changes to opacity update the layer in-place without reloading the raster.
+- `colorMapName`: Colormap name (e.g. `'viridis'`, `'jet'`, `'cool'`). Defaults to `'viridis'`.
+- `noDataValue`: Fill value to exclude from min/max statistics and rendering.
+- `bands`: Array of 1-based band indexes to read. Defaults to `[1]`.
+- `fitView`: Fits map view to the GeoTIFF extent when loaded.
+
+Once built, the layer's computed data range, colormap stops, legend entries, and GDAL tags are available via `getGeoTiffLayerInfo(name)` or the `terra-map-layer-change` event:
 
 ```ts
 map.addEventListener('terra-map-layer-change', event => {
@@ -233,7 +243,7 @@ map.addEventListener('terra-map-layer-change', event => {
         console.error(`Failed to load GeoTIFF layer "${name}":`, error)
         return
     }
-    // info.min, info.max, info.legendValues - build a legend from these
+    // info.min, info.max, info.legendValues, info.gdalMetadata (units, long_name, etc.)
 })
 ```
 
@@ -427,6 +437,33 @@ Beyond `addLayer()`/`removeLayer()`/`getLayer()`/`getAllLayers()`, a fuller set 
 
         document.getElementById('layers-clear').addEventListener('click', () => {
             map.clearLayers() // removes june/january; built-in layers are untouched
+        })
+    })
+</script>
+```
+
+### Layer Picker
+
+When `show-layer-picker` is enabled, the built-in Layer Picker groups layers into **Visualizations** (layers added via `layers` or `collection-id`), **Base Maps** (mutually exclusive background imagery), and **Overlays** (boundaries, place labels, graticule, and custom overlays). Each visualization layer entry includes:
+
+- A visibility checkbox (emitting `terra-map-layer-toggle`).
+- An opacity settings drawer (`0%` - `100%`); opening opacity controls for an unchecked layer automatically makes it visible.
+- Drag-and-drop and keyboard (`ArrowUp` / `ArrowDown` on the reorder handle) layer reordering (emitting `terra-map-layer-reorder` with `{ names }` ordered bottom-to-top matching the map render stack).
+- An accessible, sandboxed color-map legend (for GeoTIFF color ramps and GIBS horizontal SVG legends) that emits `terra-map-legend-click` (detail includes `{ name, title, type, scale, valueChosen, layer }`) when a value is selected via mouse click or keyboard (`Enter` / `Space`). For composite GIBS legends with multiple value scales (such as GPM IMERG Precipitation Rate with distinct Rain Rate and Snow Rate ramps), each ramp is hit-tested independently via cursor Y-position or keyboard `ArrowUp` / `ArrowDown`, and the active ramp name is passed in `scale`. If remote bin extraction fails, GIBS legends gracefully degrade to a static visual legend.
+
+```html:preview
+    <!-- collection-id="GPM_3IMERGHH_07" -->
+<terra-map
+    id="layer-picker-map"
+    has-navigation
+    show-layer-picker
+    collection-id="AIRS2RET_NRT_7.0"
+></terra-map>
+
+<script type="module">
+    ['terra-map-layer-click', 'terra-map-layer-error','terra-map-layer-toggle', 'terra-map-layer-reorder', 'terra-map-legend-click'].forEach(eventName => {
+        document.addEventListener(eventName, ({detail}) => {
+            console.log(detail);
         })
     })
 </script>

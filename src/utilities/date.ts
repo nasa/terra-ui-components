@@ -128,65 +128,6 @@ export interface TimezoneInfo {
     full: string
 }
 
-export interface TimeComponents {
-    hour: number
-    minute: number
-    second: number
-}
-
-export interface TwelveHourTime {
-    hour: number
-    period: 'AM' | 'PM'
-}
-
-/**
- * Get the display timezone offset in minutes relative to UTC for a given reference date and timezone.
- * Returns a positive value for timezones ahead of UTC (e.g. Asia/Kolkata = +330),
- * and a negative value for timezones behind UTC (e.g. America/New_York EST = -300).
- * Returns 0 if no timezone is configured or if the identifier is invalid.
- */
-export function getTimezoneOffsetMinutes(
-    timezone?: string,
-    refDate: Date = new Date()
-): number {
-    if (!timezone) return 0
-    try {
-        const fmt = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone,
-            year: 'numeric',
-            month: 'numeric',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: 'numeric',
-            second: 'numeric',
-            hour12: false,
-        })
-        const parts = fmt.formatToParts(refDate)
-        const get = (type: string) =>
-            parseInt(parts.find(p => p.type === type)?.value ?? '0', 10)
-        const tzYear = get('year')
-        const tzMonth = get('month')
-        const tzDay = get('day')
-        // hour12: false can yield 24 for midnight in some engines
-        const tzHour = get('hour') % 24
-        const tzMinute = get('minute')
-        const tzSecond = get('second')
-        // Interpret the timezone wall-clock time as if it were UTC
-        const tzAsIfUtc = Date.UTC(
-            tzYear,
-            tzMonth - 1,
-            tzDay,
-            tzHour,
-            tzMinute,
-            tzSecond
-        )
-        // Offset = (local wall-clock as UTC) – actual UTC ref (in minutes)
-        return Math.round((tzAsIfUtc - refDate.getTime()) / 60000)
-    } catch {
-        return 0
-    }
-}
-
 /**
  * Returns localized short abbreviation and full display name for a given timezone and reference date.
  * When no timezone is provided, defaults to 'UTC'.
@@ -232,57 +173,41 @@ export function getTimezoneInfo(
 }
 
 /**
- * Convert UTC time components to display time in the configured timezone.
- * When no timezone or reference date is set, returns the input values unchanged.
+ * ---------------------------------------------------------------------------
+ * Clock & Time-of-Day Utilities
+ * ---------------------------------------------------------------------------
+ * The functions below perform pure clock-time arithmetic between 24-hour and
+ * 12-hour (AM/PM) representations. Unlike the date-oriented functions above,
+ * these operate strictly on clock hours (0–23 or 1–12) and an AM/PM period,
+ * without coupling to calendar days, timezones, or Date objects.
  */
-export function getDisplayTimeComponents(
-    utcH: number,
-    utcM: number,
-    utcS: number,
-    refDate: Date | null,
-    timezone?: string
-): TimeComponents {
-    if (!timezone || !refDate) return { hour: utcH, minute: utcM, second: utcS }
-    const offsetMinutes = getTimezoneOffsetMinutes(timezone, refDate)
-    let totalMinutes = utcH * 60 + utcM + offsetMinutes
-    totalMinutes = ((totalMinutes % 1440) + 1440) % 1440
-    return {
-        hour: Math.floor(totalMinutes / 60),
-        minute: totalMinutes % 60,
-        second: utcS,
-    }
-}
 
 /**
- * Convert display time (in the configured timezone) back to UTC time components.
- * When no timezone or reference date is set, returns the input values unchanged.
+ * Converts a 24-hour clock hour (0–23) to a 12-hour representation (1–12)
+ * with an AM or PM period.
+ *
+ * Examples:
+ * - 0  -> { hour: 12, period: 'AM' } (midnight)
+ * - 9  -> { hour: 9,  period: 'AM' }
+ * - 12 -> { hour: 12, period: 'PM' } (noon)
+ * - 15 -> { hour: 3,  period: 'PM' }
  */
-export function getUtcTimeFromDisplay(
-    dispH: number,
-    dispM: number,
-    dispS: number,
-    refDate: Date | null,
-    timezone?: string
-): TimeComponents {
-    if (!timezone || !refDate) return { hour: dispH, minute: dispM, second: dispS }
-    const offsetMinutes = getTimezoneOffsetMinutes(timezone, refDate)
-    let totalMinutes = dispH * 60 + dispM - offsetMinutes
-    totalMinutes = ((totalMinutes % 1440) + 1440) % 1440
-    return {
-        hour: Math.floor(totalMinutes / 60),
-        minute: totalMinutes % 60,
-        second: dispS,
-    }
-}
-
-/** Convert a 24-hour value to 12-hour with AM/PM period. */
-export function to12Hour(hour24: number): TwelveHourTime {
+export function to12Hour(hour24: number): { hour: number; period: 'AM' | 'PM' } {
     const period: 'AM' | 'PM' = hour24 < 12 ? 'AM' : 'PM'
     const hour = hour24 % 12 || 12
     return { hour, period }
 }
 
-/** Convert a 12-hour value with AM/PM period to 24-hour. */
+/**
+ * Converts a 12-hour clock hour (1–12) and an AM/PM period back to a
+ * standard 24-hour clock hour (0–23).
+ *
+ * Examples:
+ * - { hour: 12, period: 'AM' } -> 0  (midnight)
+ * - { hour: 9,  period: 'AM' } -> 9
+ * - { hour: 12, period: 'PM' } -> 12 (noon)
+ * - { hour: 3,  period: 'PM' } -> 15
+ */
 export function to24Hour(hour12: number, period: 'AM' | 'PM'): number {
     if (period === 'AM') {
         return hour12 === 12 ? 0 : hour12
