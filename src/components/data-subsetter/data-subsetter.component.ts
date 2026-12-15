@@ -354,7 +354,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                     : undefined
                 : undefined
             this.version = rawVersion
-                ? rawVersion.length <= 8
+                ? rawVersion.length <= 80
                     ? rawVersion.replace(/[^a-zA-Z0-9._]/g, '')
                     : undefined
                 : undefined
@@ -394,7 +394,7 @@ export default class TerraDataSubsetter extends AuthMixin(
 
     updated(changedProps: Map<string, unknown>) {
         super.updated(changedProps)
-
+console.log("updated: changedProps: ",changedProps)
         // The resume mutation resolves before the next status poll catches up, so
         // keep showing "Resuming..." until the job's status actually leaves PAUSED.
         if (
@@ -554,6 +554,7 @@ export default class TerraDataSubsetter extends AuthMixin(
     #hideCollectionSearchForm() {
         this.collectionEntryId = this.lastCollectionEntryId
         this.showCollectionSearch = false
+        this.collectionSearchResultsVisible = false
     }
 
     render() {
@@ -1309,8 +1310,12 @@ export default class TerraDataSubsetter extends AuthMixin(
                                             class="result-item-mini"
                                             @click=${() => {
                                                 this.collectionEntryId = `${item.umm.ShortName}_${item.umm.Version}`
+                                                this.shortName = `${item.umm.ShortName}`
+                                                this.version = `${item.umm.Version}`
                                                 this.collectionLoading = true
+                                                this.showCollectionSearch = false
                                                 this.collectionSearchResultsVisible = false
+                                                //console.log("selecting collection, shortname: ",this.shortName)
                                                 this.requestUpdate()
                                             }}
                                             style="cursor: pointer;"
@@ -1374,7 +1379,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                   class="loading-spinner"
                                   style="width: 20px; height: 20px; border: 3px solid #ccc; border-top: 3px solid #31708f; border-radius: 50%; display: inline-block; animation: spin 1s linear infinite;"
                               ></span>
-                              Retrieving collection, please wait...
+                              Retrieving collection data files, please wait...
                           </div>
                           <style>
                               @keyframes spin {
