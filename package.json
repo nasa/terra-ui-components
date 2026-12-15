@@ -153,7 +153,6 @@
     "prettier": "^3.9.9",
     "prismjs": "^1.30.0",
     "react": "^19.3.0",
-    "recursive-copy": "^2.0.14",
     "sass": "^1.105.1",
     "sinon": "^22.1.0",
     "smartquotes": "^2.3.2",
