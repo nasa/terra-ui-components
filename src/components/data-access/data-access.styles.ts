@@ -10,27 +10,21 @@ export default css`
     }
 
     .search-row {
-        position: relative;
         display: flex;
+        border: 1px solid var(--terra-input-border-default);
+        border-radius: var(--terra-input-border-radius-medium);
         align-items: center;
         margin-bottom: 10px;
-    }
-
-    .search-icon {
-        position: absolute;
-        left: 12px;
-        color: var(--terra-input-icon-default);
-        pointer-events: none;
+        padding-left: 12px;
     }
 
     .search-input {
         width: 100%;
-        padding: 12px 14px 12px 36px;
-        border: 1px solid var(--terra-input-border-default);
-        border-radius: var(--terra-input-border-radius-medium);
+        padding: 12px 14px 12px 12px;
         font-size: var(--terra-input-font-size-medium);
         color: var(--terra-input-text-default);
         background: var(--terra-input-background-default);
+        border: none;
         outline: none;
         transition:
             box-shadow 0.2s,

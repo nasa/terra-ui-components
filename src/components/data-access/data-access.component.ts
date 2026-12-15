@@ -646,7 +646,11 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
         return html`
             <div class="filters-compact">
                 <div class="search-row">
-                    <div class="search-icon" aria-hidden="true">🔍</div>
+                    <terra-icon
+                        name="solid-magnifying-glass"
+                        library="heroicons"
+                        slot="suffix"
+                    ></terra-icon>
                     <input
                         type="text"
                         class="search-input"
