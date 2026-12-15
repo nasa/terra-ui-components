@@ -189,6 +189,7 @@ If you don't need to write JS, the `layers` attribute/property lets you declare 
 - `"type": "gibs"` mirrors `GibsLayer`'s options (`layer`, `date`, `projection`, `format`, `tileMatrixSet`, `extent`, `noWorldWrap`). Non-EPSG:3857 projections are resolved asynchronously under the hood via `GibsLayer.forProjection()`, same as the imperative API above.
 - `"type": "gibs-vector"` declares a [GIBS vector tile layer](#adding-gibs-vector-imagery) — see that section for its fields.
 - `"type": "geotiff"` declares a [standalone GeoTIFF layer](#adding-geotiff-layers) — see that section for its fields.
+- `"type": "geojson"` declares a [GeoJSON layer](#adding-geojson-layers) — see that section for its fields.
 
 Every entry also takes a required `name` (used for add/remove/update diffing and `getLayer()`/`removeLayer()`), an optional `title` (a human-readable label displayed in controls like the layer picker; defaults to `name` or the layer's source title), an optional `position` (`'below-borders'` (default) or `'top'`, same as `addLayer()`'s options), and an optional `visible` (defaults to `true`) — set it to `false` to add the layer hidden, toggleable later with `getLayer(name).setVisible(true)`.
 
@@ -266,6 +267,108 @@ Set `bearer-token` on `<terra-map>` to authenticate requests made on your behalf
     layers='[{ "type": "geotiff", "name": "my-data", "url": "https://harmony.earthdata.nasa.gov/..." }]'
 ></terra-map>
 ```
+
+### Adding GeoJSON Layers
+
+Terra can render GeoJSON directly — an inline object, a URL to a remote or local GeoJSON file, or a `File`/`Blob`.
+
+The imperative `addGeoJsonLayer()` method is the simplest way to render a one-off GeoJSON object. The example below (adapted from [OpenLayers' own GeoJSON example](https://openlayers.org/en/latest/examples/geojson.html)) mixes several standard geometry types in a single `FeatureCollection`:
+
+```html:preview
+<terra-map id="geojson-map" has-navigation></terra-map>
+
+<script type="module">
+    const map = document.getElementById('geojson-map')
+
+    const geojsonObject = {
+        type: 'FeatureCollection',
+        features: [
+            { type: 'Feature', geometry: { type: 'Point', coordinates: [-100, 40] } },
+            {
+                type: 'Feature',
+                geometry: {
+                    type: 'LineString',
+                    coordinates: [
+                        [-110, 30],
+                        [-90, 45],
+                    ],
+                },
+            },
+            {
+                type: 'Feature',
+                geometry: {
+                    type: 'Polygon',
+                    coordinates: [
+                        [
+                            [-80, 30],
+                            [-70, 30],
+                            [-75, 38],
+                            [-80, 30],
+                        ],
+                    ],
+                },
+            },
+        ],
+    }
+
+    customElements.whenDefined('terra-map').then(async () => {
+        await map.addGeoJsonLayer(geojsonObject, {
+            name: 'my-shapes',
+            style: {
+                // used for any geometry type not listed in byGeometryType below
+                stroke: '#333',
+                byGeometryType: {
+                    Point: { fill: 'red', stroke: 'red', radius: 6 },
+                    LineString: { stroke: 'green', strokeWidth: 2 },
+                    Polygon: { fill: 'rgba(0, 0, 255, 0.1)', stroke: 'blue', strokeWidth: 2 },
+                },
+            },
+            fitView: true,
+        })
+    })
+</script>
+```
+
+For a GeoJSON file, pass a URL (remote or `URL.createObjectURL(blob)`) or a `File`/`Blob` directly as `data` instead of an inline object — both `addGeoJsonLayer()` and the declarative `"type": "geojson"` entry below accept any of the three.
+
+You can declare the same kind of layer through `layers` instead, which also gets add/update/remove diffing for free:
+
+```html:preview
+<terra-map
+    layers='[{ "type": "geojson", "name": "my-shapes", "data": { "type": "FeatureCollection", "features": [{ "type": "Feature", "geometry": { "type": "Point", "coordinates": [-100, 40] } }] }, "style": { "fill": "rgba(236, 98, 16, 0.2)", "stroke": "#ec6210", "radius": 7 }, "fitView": true }]'
+></terra-map>
+```
+
+Configurable options on a GeoJSON layer entry include:
+
+- `data`: An inline GeoJSON object, a URL (remote or `URL.createObjectURL(blob)`), or a `File`/`Blob`.
+- `dataProjection`: Coordinate projection of the source GeoJSON (e.g. `'EPSG:4326'`). Defaults to `'EPSG:4326'` per the GeoJSON spec.
+- `style`: An optional, plain-JSON style config — no OpenLayers style classes required:
+    - `fill`: CSS color for polygon fills and point circle fills.
+    - `stroke`: CSS color for line/polygon outlines and point circle outlines.
+    - `strokeWidth`: Outline width in pixels.
+    - `radius`: Point circle radius in pixels. Defaults to `5`.
+    - `label`: Name of a feature property to render as a text label.
+    - `byGeometryType`: Per-geometry-type overrides (keyed by `'Point'`, `'LineString'`, `'Polygon'`, `'MultiPoint'`, `'MultiLineString'`, `'MultiPolygon'`, `'GeometryCollection'`, or `'Circle'`), each accepting the same `fill`/`stroke`/`strokeWidth`/`radius`/`label` fields. Anything not overridden for a type falls back to the top-level style — this is what lets a single `FeatureCollection` of mixed geometry types render with different colors per type, as in the example above.
+    - If `style` is omitted entirely, OpenLayers' default vector styling is used.
+- `fitView`: Fits the map view to the parsed features' extent once loaded.
+- `opacity`/`visible`: Same as every other layer type.
+
+Once built, the layer's computed extent and feature count are available via `getGeoJsonLayerInfo(name)` or the `terra-map-layer-change` event, same pattern as GeoTIFF's `info`:
+
+```ts
+map.addEventListener('terra-map-layer-change', event => {
+    const { name, type, info, error } = event.detail
+    if (type !== 'geojson') return
+    if (error) {
+        console.error(`Failed to load GeoJSON layer "${name}":`, error)
+        return
+    }
+    // info.extent, info.featureCount
+})
+```
+
+A `data` URL pointing at a Harmony origin (`harmony.earthdata.nasa.gov`/`harmony.uat.earthdata.nasa.gov`) is authenticated the same way as GeoTIFF — see [Authenticated GeoTIFFs (Harmony)](#authenticated-geotiffs-harmony) above; set `bearer-token` on `<terra-map>` and the `Authorization` header is attached automatically.
 
 ### Adding GIBS Vector Imagery
 

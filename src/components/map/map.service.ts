@@ -228,7 +228,7 @@ export class MapService {
             return
         }
 
-        const bordersLayer = this.#getLayerByName('borders')
+        const bordersLayer = this.#getLayerByName('terra-borders')
         const layers = this.#map.getLayers()
         const index = bordersLayer
             ? layers.getArray().indexOf(bordersLayer)
@@ -766,13 +766,13 @@ export class MapService {
         const baseLayers = buildDefaultBaseLayers(options)
 
         const bordersLayer = new BordersLayer(options)
-        bordersLayer.set('name', 'borders')
+        bordersLayer.set('name', 'terra-borders')
         bordersLayer.set('title', 'International Boundaries')
         bordersLayer.set('type', 'overlay')
         bordersLayer.set('__builtin', true)
 
         const labelsLayer = new LabelsLayer(options)
-        labelsLayer.set('name', 'labels')
+        labelsLayer.set('name', 'terra-labels')
         labelsLayer.set('title', 'Place Labels')
         labelsLayer.set('type', 'overlay')
         labelsLayer.set('__builtin', true)
@@ -989,7 +989,7 @@ export class MapService {
             wrapX: true,
         })
 
-        layer.set('name', 'graticule')
+        layer.set('name', 'terra-graticule')
         layer.set('__builtin', true)
 
         return layer
@@ -1004,7 +1004,7 @@ export class MapService {
             source: source,
         })
 
-        layer.set('name', 'draw')
+        layer.set('name', 'terra-draw')
         layer.set('__builtin', true)
 
         return layer
@@ -1017,7 +1017,7 @@ export class MapService {
             source,
         })
 
-        layer.set('name', 'shapes')
+        layer.set('name', 'terra-shapes')
         layer.set('__builtin', true)
 
         return layer
@@ -1031,7 +1031,7 @@ export class MapService {
             source,
         })
 
-        layer.set('name', 'boundaries')
+        layer.set('name', 'terra-boundaries')
         layer.set('__builtin', true)
 
         return layer

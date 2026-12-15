@@ -152,7 +152,7 @@ describe('<terra-map> layers (gibs)', () => {
 
     describe('showBoundary', () => {
         function boundaryFeatures(el: TerraMap) {
-            const boundaryLayer = el.getLayer('boundaries') as VectorLayer
+            const boundaryLayer = el.getLayer('terra-boundaries') as VectorLayer
             return boundaryLayer.getSource()!.getFeatures()
         }
 
@@ -774,6 +774,170 @@ describe('<terra-map> layers (geotiff)', () => {
     })
 })
 
+describe('<terra-map> layers (geojson)', () => {
+    const POINT_FEATURE_COLLECTION = {
+        type: 'FeatureCollection',
+        features: [
+            {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [-77.0369, 38.9072] },
+                properties: { name: 'Washington, D.C.' },
+            },
+        ],
+    }
+
+    it('builds a geojson layer from a declarative `layers` entry', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        el.layers = [
+            { type: 'geojson', name: 'my-shapes', data: POINT_FEATURE_COLLECTION },
+        ]
+
+        await waitUntil(() => el.getLayer('my-shapes'))
+
+        expect(el.getLayer('my-shapes')).to.exist
+        expect(el.getGeoJsonLayerInfo('my-shapes')?.featureCount).to.equal(1)
+    })
+
+    it('emits terra-map-layer-change with info on success', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        const changeSpy = sinon.spy()
+        el.addEventListener('terra-map-layer-change', changeSpy)
+
+        el.layers = [
+            { type: 'geojson', name: 'my-shapes', data: POINT_FEATURE_COLLECTION },
+        ]
+
+        await waitUntil(() => changeSpy.called)
+
+        const detail = changeSpy.firstCall.args[0].detail
+        expect(detail.name).to.equal('my-shapes')
+        expect(detail.type).to.equal('geojson')
+        expect(detail.info.featureCount).to.equal(1)
+    })
+
+    it('emits terra-map-layer-change with an error when the GeoJSON is malformed', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        const changeSpy = sinon.spy()
+        el.addEventListener('terra-map-layer-change', changeSpy)
+
+        el.layers = [{ type: 'geojson', name: 'bad', data: { type: 'NotAThing' } }]
+
+        await waitUntil(() => changeSpy.called)
+
+        const detail = changeSpy.firstCall.args[0].detail
+        expect(detail.name).to.equal('bad')
+        expect(detail.error).to.be.instanceOf(Error)
+        expect(el.getLayer('bad')).to.not.exist
+    })
+
+    it('updates opacity in-place without rebuilding on presentation-only changes', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        el.layers = [
+            {
+                type: 'geojson',
+                name: 'my-shapes',
+                data: POINT_FEATURE_COLLECTION,
+                opacity: 1,
+            },
+        ]
+        await waitUntil(() => el.getLayer('my-shapes'))
+
+        const removeLayerSpy = sinon.spy(el, 'removeLayer')
+        el.layers = [
+            {
+                type: 'geojson',
+                name: 'my-shapes',
+                data: POINT_FEATURE_COLLECTION,
+                opacity: 0.4,
+            },
+        ]
+        await el.updateComplete
+
+        expect(removeLayerSpy.called).to.be.false
+        expect(el.getLayer('my-shapes')?.getOpacity()).to.equal(0.4)
+    })
+
+    it('rebuilds the layer when `data` changes', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        el.layers = [
+            { type: 'geojson', name: 'my-shapes', data: POINT_FEATURE_COLLECTION },
+        ]
+        await waitUntil(() => el.getLayer('my-shapes'))
+
+        const removeLayerSpy = sinon.spy(el, 'removeLayer')
+        const otherCollection = {
+            type: 'FeatureCollection',
+            features: [
+                { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] } },
+            ],
+        }
+        el.layers = [{ type: 'geojson', name: 'my-shapes', data: otherCollection }]
+        await waitUntil(() => removeLayerSpy.calledWith('my-shapes'))
+
+        expect(removeLayerSpy.calledWith('my-shapes')).to.be.true
+    })
+
+    it('removes the layer when dropped from `layers`', async () => {
+        const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+        el.layers = [
+            { type: 'geojson', name: 'my-shapes', data: POINT_FEATURE_COLLECTION },
+        ]
+        await waitUntil(() => el.getLayer('my-shapes'))
+
+        el.layers = []
+        await el.updateComplete
+
+        expect(el.getLayer('my-shapes')).to.not.exist
+    })
+
+    describe('addGeoJsonLayer()', () => {
+        it('adds a layer with a generated name when none is given', async () => {
+            const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+
+            const name = await el.addGeoJsonLayer(POINT_FEATURE_COLLECTION)
+
+            expect(name).to.be.a('string')
+            expect(el.getLayer(name)).to.exist
+            expect(el.getGeoJsonLayerInfo(name)?.featureCount).to.equal(1)
+        })
+
+        it('adds a layer under a given name, retrievable via getLayers()/getLayer()', async () => {
+            const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+
+            const name = await el.addGeoJsonLayer(POINT_FEATURE_COLLECTION, {
+                name: 'my-shapes',
+            })
+
+            expect(name).to.equal('my-shapes')
+            expect(el.getLayers()?.map(l => l.get('name'))).to.include('my-shapes')
+        })
+
+        it('removeLayer() cleans up a layer added via addGeoJsonLayer()', async () => {
+            const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+            const name = await el.addGeoJsonLayer(POINT_FEATURE_COLLECTION, {
+                name: 'my-shapes',
+            })
+
+            el.removeLayer(name)
+
+            expect(el.getLayer(name)).to.not.exist
+        })
+
+        it('rejects for malformed GeoJSON', async () => {
+            const el = await fixture<TerraMap>(html`<terra-map></terra-map>`)
+
+            let error: Error | undefined
+            try {
+                await el.addGeoJsonLayer({ type: 'NotAThing' })
+            } catch (e) {
+                error = e as Error
+            }
+
+            expect(error).to.exist
+        })
+    })
+})
+
 describe('<terra-map> layer picker', () => {
     it('emits terra-map-layer-toggle and switches base layers when a radio option is selected', async () => {
         const el = await fixture<TerraMap>(
@@ -819,7 +983,7 @@ describe('<terra-map> layer picker', () => {
             html`<terra-map show-layer-picker show-graticule></terra-map>`
         )
         expect(el.showGraticule).to.be.true
-        expect(el.getLayer('graticule')?.getVisible()).to.be.true
+        expect(el.getLayer('terra-graticule')?.getVisible()).to.be.true
 
         const toggleBtn = el.shadowRoot?.querySelector(
             '.layer-picker-toggle'
@@ -836,7 +1000,7 @@ describe('<terra-map> layer picker', () => {
         checkboxes[2].dispatchEvent(new Event('change'))
 
         expect(el.showGraticule).to.be.false
-        expect(el.getLayer('graticule')?.getVisible()).to.be.false
+        expect(el.getLayer('terra-graticule')?.getVisible()).to.be.false
     })
 
     it('assigns custom title to the layer when provided', async () => {
@@ -1162,7 +1326,7 @@ describe('<terra-map> layer management', () => {
         const layers = el.getLayers()
         expect(layers).to.have.lengthOf(1)
         expect(layers?.[0]).to.equal(customLayer)
-        expect(el.getLayer('borders')).to.exist
+        expect(el.getLayer('terra-borders')).to.exist
     })
 
     it('setLayerVisibility/setLayerOpacity affect the underlying layer', async () => {
@@ -1198,7 +1362,7 @@ describe('<terra-map> layer management', () => {
         el.clearLayers()
 
         expect(el.getLayer('custom')).to.not.exist
-        expect(el.getLayer('borders')).to.exist
+        expect(el.getLayer('terra-borders')).to.exist
     })
 
     it('fitToLayer/refreshLayer do not throw for an existing layer', async () => {

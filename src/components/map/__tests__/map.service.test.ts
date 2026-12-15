@@ -1,22 +1,22 @@
 import { expect, waitUntil } from '@open-wc/testing'
-import { MapService } from '../map.service.js'
-import sinon, { type SinonSpy } from 'sinon'
-import { LatLng } from '../models/LatLng.js'
-import { LatLngBounds } from '../models/LatLngBounds.js'
 import { Map as OlMap, View } from 'ol'
+import Collection from 'ol/Collection.js'
+import Feature from 'ol/Feature.js'
+import GeoJSON from 'ol/format/GeoJSON.js'
+import Point from 'ol/geom/Point.js'
+import Draw from 'ol/interaction/Draw.js'
+import VectorLayer from 'ol/layer/Vector.js'
+import { Layer } from 'ol/layer.js'
 import Observable from 'ol/Observable.js'
+import { type Projection, transformExtent } from 'ol/proj.js'
+import VectorSource from 'ol/source/Vector.js'
+import type { Stroke, Style } from 'ol/style.js'
+import sinon, { type SinonSpy } from 'sinon'
 import { DrawToolbarControl } from '../controls/draw-toolbar.control.js'
 import { LayerPickerControl } from '../controls/layer-picker.control.js'
-import { Layer } from 'ol/layer.js'
-import VectorLayer from 'ol/layer/Vector.js'
-import VectorSource from 'ol/source/Vector.js'
-import Draw from 'ol/interaction/Draw.js'
-import Collection from 'ol/Collection.js'
-import GeoJSON from 'ol/format/GeoJSON.js'
-import { transformExtent, type Projection } from 'ol/proj.js'
-import Feature from 'ol/Feature.js'
-import Point from 'ol/geom/Point.js'
-import type { Stroke, Style } from 'ol/style.js'
+import { MapService } from '../map.service.js'
+import { LatLng } from '../models/LatLng.js'
+import { LatLngBounds } from '../models/LatLngBounds.js'
 import '../projections.js'
 
 describe('Map Service', () => {
@@ -170,7 +170,7 @@ describe('Map Service', () => {
     it('sets the layer visibility', () => {
         const setVisibleSpy = sinon.spy(Layer.prototype, 'setVisible')
 
-        service.setLayerVisibility('graticule', true)
+        service.setLayerVisibility('terra-graticule', true)
 
         expect(setVisibleSpy.calledOnce).to.be.true
         expect(setVisibleSpy.calledWith(true)).to.be.true
@@ -187,7 +187,7 @@ describe('Map Service', () => {
     it('hides a layer', () => {
         const setVisibleSpy = sinon.spy(Layer.prototype, 'setVisible')
 
-        service.setLayerVisibility('graticule', false)
+        service.setLayerVisibility('terra-graticule', false)
 
         expect(setVisibleSpy.calledWith(false)).to.be.true
     })
@@ -286,7 +286,7 @@ describe('Map Service', () => {
     describe('addLayer / removeLayer / getLayer', () => {
         it('inserts a custom layer below the borders layer by default and stamps metadata', () => {
             // the map is created with 9 built-in layers (base, true-color, land-water, topo,
-            // borders, labels, graticule, shapes, draw), with borders at index 4
+            // borders, labels, graticule, terra-shapes, draw), with borders at index 4
             const insertAtSpy = sinon.spy(Collection.prototype, 'insertAt')
             const customLayer = new VectorLayer({ source: new VectorSource() })
 
@@ -305,7 +305,7 @@ describe('Map Service', () => {
             service.addLayer(customLayer, { name: 'custom-top', position: 'top' })
 
             // 10 built-in layers occupy indices 0-9 (base, true-color,
-            // land-water, topo, borders, labels, graticule, shapes,
+            // land-water, topo, borders, labels, graticule, terra-shapes,
             // boundaries, draw), so pushing onto the end inserts at index 10
             expect(insertAtSpy.calledWith(10, customLayer)).to.be.true
         })
@@ -330,7 +330,7 @@ describe('Map Service', () => {
 
     describe('layer boundaries (extent outlines)', () => {
         function boundaryFeatures() {
-            const boundaryLayer = service.getLayer('boundaries') as VectorLayer
+            const boundaryLayer = service.getLayer('terra-boundaries') as VectorLayer
             return boundaryLayer.getSource()!.getFeatures()
         }
 
@@ -734,7 +734,7 @@ describe('Map Service', () => {
 
             const all = service.getAllLayers()
             // borders is still the built-in at its original index (4)
-            expect(all[4].get('name')).to.equal('borders')
+            expect(all[4].get('name')).to.equal('terra-borders')
             expect(all.at(-2)?.get('name')).to.equal('b')
             expect(all.at(-1)?.get('name')).to.equal('a')
         })
@@ -786,7 +786,7 @@ describe('Map Service', () => {
 
             expect(removeLayerSpy.calledOnceWith(customLayer)).to.be.true
             expect(service.getLayers()).to.have.lengthOf(0)
-            expect(service.getLayer('graticule')).to.exist
+            expect(service.getLayer('terra-graticule')).to.exist
         })
 
         it("clearLayers() also removes the removed layers' boundary features", () => {
@@ -798,7 +798,7 @@ describe('Map Service', () => {
 
             service.clearLayers()
 
-            const boundaryLayer = service.getLayer('boundaries') as VectorLayer
+            const boundaryLayer = service.getLayer('terra-boundaries') as VectorLayer
             expect(boundaryLayer.getSource()!.getFeatures()).to.have.lengthOf(0)
         })
 

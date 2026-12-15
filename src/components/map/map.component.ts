@@ -20,6 +20,11 @@ import componentStyles from '../../styles/component.styles.js'
 import type { MapProjection } from '../../types.js'
 import TerraPopup from '../popup/popup.component.js'
 import TerraSkeleton from '../skeleton/skeleton.component.js'
+import {
+    buildGeoJsonLayer,
+    type GeoJsonLayerConfig,
+    type GeoJsonLayerInfo,
+} from './layers/geojson.layer.js'
 import { type GeoTiffLayerInfo, updateGeoTiffStyle } from './layers/geotiff.layer.js'
 import {
     buildMapLayer,
@@ -162,7 +167,7 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
 
     @watch('showGraticule')
     showGraticuleChanged() {
-        this.#service?.setLayerVisibility('graticule', this.showGraticule)
+        this.#service?.setLayerVisibility('terra-graticule', this.showGraticule)
     }
 
     @property({ attribute: 'show-bounding-box-selection', type: Boolean })
@@ -226,13 +231,15 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
 
     /**
      * Declarative layers to add to the map. Each entry's `type` picks which kind of layer it builds:
-     * `'gibs'` (raster) or `'gibs-vector'` for NASA GIBS imagery, or
-     * `'geotiff'` for a standalone GeoTIFF/COG by URL. e.g.:
+     * `'gibs'` (raster) or `'gibs-vector'` for NASA GIBS imagery, `'geotiff'`
+     * for a standalone GeoTIFF/COG by URL, or `'geojson'` for a GeoJSON
+     * object or file. e.g.:
      *
      * ```html
      * <terra-map layers='[
      *     { "type": "gibs", "name": "imagery", "layer": "MODIS_Terra_CorrectedReflectance_TrueColor", "date": "2024-06-01", "projection": "EPSG:3413" },
-     *     { "type": "geotiff", "name": "my-data", "url": "https://example.com/data.tif", "colorMapName": "viridis" }
+     *     { "type": "geotiff", "name": "my-data", "url": "https://example.com/data.tif", "colorMapName": "viridis" },
+     *     { "type": "geojson", "name": "my-shapes", "data": { "type": "FeatureCollection", "features": [] }, "style": { "fill": "rgba(236,98,16,0.4)", "stroke": "#ec6210" } }
      * ]'></terra-map>
      * ```
      */
@@ -349,6 +356,7 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
                 const result = await buildMapLayer(config, {
                     bearerToken: this.bearerToken,
                     queryClient: this.queryClient,
+                    viewProjection: this.#service?.getView().getProjection(),
                 })
 
                 // bail if this layer was removed or superseded while it was building
@@ -359,7 +367,9 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
                 const isNewDataSource =
                     !previousConfig ||
                     ('url' in previousConfig &&
-                        (previousConfig as any).url !== (config as any).url)
+                        (previousConfig as any).url !== (config as any).url) ||
+                    ('data' in previousConfig &&
+                        (previousConfig as any).data !== (config as any).data)
 
                 this.#handleLayerBuilt(name, config, result, isNewDataSource)
             } catch (error) {
@@ -470,6 +480,20 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
             this.emit('terra-map-layer-change', {
                 detail: { name, type: result.type, info: result.info },
             })
+        } else if (config.type === 'geojson' && result.type === 'geojson') {
+            // stash the computed info directly on the OL layer
+            result.layer.set('info', result.info)
+
+            if (config.fitView && result.info.extent && isNewDataSource) {
+                this.fitToExtent(result.info.extent, {
+                    padding: [50, 50, 50, 50],
+                    duration: 300,
+                })
+            }
+
+            this.emit('terra-map-layer-change', {
+                detail: { name, type: result.type, info: result.info },
+            })
         } else if (result.type === 'gibs' || result.type === 'gibs-vector') {
             result.layer.set('legend', result.legend)
 
@@ -498,6 +522,56 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
         pixel: [number, number]
     ): ReturnType<GeoTiffLayerInfo['layer']['getData']> | undefined {
         return this.getGeoTiffLayerInfo(name)?.layer.getData(pixel)
+    }
+
+    /**
+     * Gets the computed extent/feature count for a declaratively-added
+     * GeoJSON layer
+     */
+    getGeoJsonLayerInfo(name: string): GeoJsonLayerInfo | undefined {
+        return this.getLayer(name)?.get('info')
+    }
+
+    /**
+     * Renders a GeoJSON object, URL, or `File`/`Blob` as a new layer.
+     *
+     * This is a one-off convenience wrapper around the same build pipeline
+     * the declarative `layers` property uses for `{ type: 'geojson' }`
+     * entries - prefer `layers` if you need this layer to react to later
+     * prop/attribute updates.
+     */
+    async addGeoJsonLayer(
+        data: GeoJsonLayerConfig['data'],
+        options?: Omit<GeoJsonLayerConfig, 'type' | 'data'>
+    ): Promise<string> {
+        const name = options?.name ?? crypto.randomUUID()
+        const config: GeoJsonLayerConfig = { type: 'geojson', data, ...options, name }
+
+        const result = await buildGeoJsonLayer(config, {
+            bearerToken: this.bearerToken,
+            viewProjection: this.#service?.getView().getProjection(),
+        })
+
+        this.addLayer(result.layer, {
+            name,
+            position: config.position,
+            type: 'visualization',
+            title: config.title,
+        })
+        result.layer.setVisible(config.visible ?? true)
+        if (config.opacity !== undefined) {
+            result.layer.setOpacity(config.opacity)
+        }
+        result.layer.set('info', result)
+
+        if (config.fitView && result.extent) {
+            this.fitToExtent(result.extent, {
+                padding: [50, 50, 50, 50],
+                duration: 300,
+            })
+        }
+
+        return name
     }
 
     // querySelector for the map element
@@ -573,7 +647,7 @@ export default class TerraMap extends AuthMixin(QueryClientMixin(TerraElement)) 
                 this.emit('terra-map-change', { detail })
             },
             onLayerToggle: detail => {
-                if (detail.name === 'graticule') {
+                if (detail.name === 'terra-graticule') {
                     this.showGraticule = detail.visible
                 }
                 this.emit('terra-map-layer-toggle', { detail })
