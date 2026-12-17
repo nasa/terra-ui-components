@@ -338,9 +338,9 @@
      * Neutral Surface Interactive states for neutral surfaces (base, primary) that are used for inputs fields and form controls like checkboxes, radio buttons, toggles and sliders.
      * @layout table-swatch
      */
-    --terra-color-bg-surface-interactive-default: var(--terra-color-neutral-0);
-    --terra-color-bg-surface-interactive-hover: var(--terra-color-neutral-50);
-    --terra-color-bg-surface-interactive-disabled: var(--terra-color-neutral-100);
+    --terra-color-bg-surface-interactive-default: var(--terra-color-neutral-50);
+    --terra-color-bg-surface-interactive-hover: var(--terra-color-neutral-200);
+    --terra-color-bg-surface-interactive-disabled: var(--terra-color-neutral-300);
     --terra-color-bg-surface-interactive-active: var(--terra-color-neutral-400);
 
     /**
@@ -2657,10 +2657,10 @@
 
     /* Neutral Surface Interactive colors
     */
-    --terra-color-bg-surface-interactive-default: var(--terra-color-neutral-100);
-    --terra-color-bg-surface-interactive-hover: var(--terra-color-neutral-200);
-    --terra-color-bg-surface-interactive-disabled: var(--terra-color-neutral-300);
-    --terra-color-bg-surface-interactive-active: var(--terra-color-neutral-400);
+    --terra-color-bg-surface-interactive-default: var(--terra-color-neutral-200);
+    --terra-color-bg-surface-interactive-hover: var(--terra-color-neutral-300);
+    --terra-color-bg-surface-interactive-disabled: var(--terra-color-neutral-400);
+    --terra-color-bg-surface-interactive-active: var(--terra-color-neutral-500);
 
     /* Brand Surface colors
     */
