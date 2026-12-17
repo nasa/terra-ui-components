@@ -48,7 +48,7 @@ export default css`
     }
 
     .header h1 {
-        font-size: 1.3rem;
+        font-size: 1.2rem;
         font-weight: 600;
         color: var(--terra-text-on-default, #555555) !important;
         display: flex;

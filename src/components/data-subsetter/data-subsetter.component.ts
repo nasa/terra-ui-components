@@ -57,7 +57,6 @@ import TerraSlider from '../slider/slider.component.js'
 import TerraSpatialPicker from '../spatial-picker/spatial-picker.component.js'
 import styles from './data-subsetter.styles.js'
 import { getNotebook } from './notebooks/subsetter-notebook.js'
-//import button from '../button/button.js'
 
 const defaultOutputFormat: ConfiguredOutputFormat = {
     key: OUTPUT_MIME_TYPES['NETCDF-4'],
@@ -394,7 +393,6 @@ export default class TerraDataSubsetter extends AuthMixin(
 
     updated(changedProps: Map<string, unknown>) {
         super.updated(changedProps)
-console.log("updated: changedProps: ",changedProps)
         // The resume mutation resolves before the next status poll catches up, so
         // keep showing "Resuming..." until the job's status actually leaves PAUSED.
         if (
@@ -497,7 +495,7 @@ console.log("updated: changedProps: ",changedProps)
     }
 
 
-    #getBackButton(): ReturnType<typeof html> | undefined {
+    #getBackButton(): ReturnType<typeof html> | typeof nothing | undefined {
         if (this.collectionWithServices?.collection?.EntryTitle) {
             return html`
                 <terra-button 
@@ -518,7 +516,7 @@ console.log("updated: changedProps: ",changedProps)
                 </terra-button>
             `
         }
-        return undefined
+        return nothing
     }
 
     #getPreviousCollectionButton(): ReturnType<typeof html> | undefined {
