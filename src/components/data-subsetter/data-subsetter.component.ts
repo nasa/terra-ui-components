@@ -566,8 +566,8 @@ export default class TerraDataSubsetter extends AuthMixin(
         const title =
             this.collectionWithServices?.collection?.EntryTitle ??
             (this.lastCollectionEntryId 
-                ? "Choose a new collection"
-                : "No data collection selected.  Please choose one.")
+                ? 'Choose a new collection'
+                : 'No data collection selected.  Please choose one.')
 
         const hasCapabilitiesError =
             !this.collectionWithServices &&
@@ -588,9 +588,10 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       ? html`
                                             <div class="header">
                                                 <h1>
-                                                    ${ this.#hasSelectedCollection()
-                                                        ? html` ${this.#getBackButton()} `
-                                                        : this.#getPreviousCollectionButton()
+                                                    ${
+                                                        this.#hasSelectedCollection()
+                                                            ? html` ${this.#getBackButton()} `
+                                                            : this.#getPreviousCollectionButton()
                                                     }
                                                     ${title}
                                                 </h1>
