@@ -494,7 +494,6 @@ export default class TerraDataSubsetter extends AuthMixin(
         )
     }
 
-
     #getBackButton(): ReturnType<typeof html> | typeof nothing | undefined {
         if (this.collectionWithServices?.collection?.EntryTitle) {
             return html`
