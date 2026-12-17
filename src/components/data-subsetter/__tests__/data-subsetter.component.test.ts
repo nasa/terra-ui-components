@@ -1044,7 +1044,7 @@ describe('<terra-data-subsetter> paused job handling', () => {
             ).find(
                 (button: HTMLButtonElement) =>
                     button.textContent?.trim() === 'Get Data'
-                ) as HTMLButtonElement | undefined
+            ) as HTMLButtonElement | undefined
 
             expect(getDataButton).to.exist
             getDataButton?.click()

@@ -565,7 +565,7 @@ export default class TerraDataSubsetter extends AuthMixin(
         const showMinimizeButton = showJobStatus && !!this.dialog
         const title =
             this.collectionWithServices?.collection?.EntryTitle ??
-            (this.lastCollectionEntryId 
+            (this.lastCollectionEntryId
                 ? 'Choose a new collection'
                 : 'No data collection selected.  Please choose one.')
 
