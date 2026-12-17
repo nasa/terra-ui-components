@@ -565,8 +565,8 @@ export default class TerraDataSubsetter extends AuthMixin(
         const showMinimizeButton = showJobStatus && !!this.dialog
         const title =
             this.collectionWithServices?.collection?.EntryTitle ??
-            (this.lastCollectionEntryId ?
-                "Choose a new collection"
+            (this.lastCollectionEntryId 
+                ? "Choose a new collection"
                 : "No data collection selected.  Please choose one.")
 
         const hasCapabilitiesError =
@@ -588,8 +588,8 @@ export default class TerraDataSubsetter extends AuthMixin(
                                       ? html`
                                             <div class="header">
                                                 <h1>
-                                                    ${ this.#hasSelectedCollection() 
-                                                        ? html` ${this.#getBackButton()} ` 
+                                                    ${ this.#hasSelectedCollection()
+                                                        ? html` ${this.#getBackButton()} `
                                                         : this.#getPreviousCollectionButton()
                                                     }
                                                     ${title}
@@ -599,16 +599,17 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                         ? html`<button
                                                             class="minimize-btn"
                                                             @click=${() =>
-                                                            this.minimizeDialog()}
+                                                                this.minimizeDialog()}
                                                         >
                                                           -
                                                         </button>`
                                                         : nothing
                                                 }
                                             </div>
-                                            ${ this.#hasSelectedCollection()
-                                                ? html`<hr class="header-rule">`
-                                                : nothing
+                                            ${
+                                                this.#hasSelectedCollection()
+                                                    ? html`<hr class="header-rule">`
+                                                    : nothing
                                             }
                                         `
                                       : nothing
@@ -684,9 +685,10 @@ export default class TerraDataSubsetter extends AuthMixin(
                         slot="label"
                         style="gap: 8px; font-weight: 600;"
                         >
-                        ${ this.#hasSelectedCollection()
-                            ? html` ${this.#getBackButton()} `
-                            : this.#getPreviousCollectionButton()
+                        ${
+                            this.#hasSelectedCollection()
+                                ? html` ${this.#getBackButton()} `
+                                : this.#getPreviousCollectionButton()
                         }
                         ${title}
                     </span>
@@ -715,9 +717,10 @@ export default class TerraDataSubsetter extends AuthMixin(
             <div class="container">
                 <div class="header">
                         <h1>
-                            ${ this.#hasSelectedCollection()
-                                ? html` ${this.#getBackButton()} `
-                                :  this.#getPreviousCollectionButton()
+                            ${
+                                this.#hasSelectedCollection()
+                                    ? html` ${this.#getBackButton()} `
+                                    : this.#getPreviousCollectionButton()
                             }
                             ${title}
                         </h1>
