@@ -8,6 +8,29 @@ export { default as TerraIcon } from './components/icon/icon.js'
 export { default as TerraLoader } from './components/loader/loader.js'
 export { default as TerraMap } from './components/map/map.js'
 export { default as TerraPlot } from './components/plot/plot.js'
+export type {
+    PlotAxis,
+    PlotAxisName,
+    PlotAxisTitle,
+    PlotConfig,
+    PlotDatum,
+    PlotEmbeddedConfig,
+    PlotExportOptions,
+    PlotImageFormat,
+    PlotLayout,
+    PlotLineStyle,
+    PlotMarkerStyle,
+    PlotPoint,
+    PlotTool,
+    PlotToolsInput,
+    PlotTrace,
+    PlotTraceMode,
+    PlotTraceType,
+    TerraPlotPointEventDetail,
+    TerraPlotReadyDetail,
+    TerraPlotRelayoutDetail,
+    TerraPlotSelectDetail,
+} from './components/plot/plot.js'
 export { default as TerraSpatialPicker } from './components/spatial-picker/spatial-picker.js'
 export { default as TerraTimeSeries } from './components/time-series/time-series.js'
 export { default as TerraVariableCombobox } from './components/variable-combobox/variable-combobox.js'

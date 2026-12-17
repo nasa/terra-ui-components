@@ -282,12 +282,22 @@ module.exports = function (doc, options) {
         }
     })
 
-    // Wrap code preview scripts in anonymous functions so they don't run in the global scope
+    const isClassicJsScript = type => {
+        const normalized = (type || '').trim().toLowerCase()
+        return (
+            normalized === '' ||
+            normalized === 'text/javascript' ||
+            normalized === 'application/javascript'
+        )
+    }
+
+    // Wrap classic JS preview scripts in an IIFE so globals stay scoped, while leaving
+    // non-JS data blocks (e.g., application/json, importmap) untouched.
     doc.querySelectorAll('.code-preview__preview script').forEach(script => {
         if (script.type === 'module') {
             // Modules are already scoped
             script.textContent = script.innerHTML
-        } else {
+        } else if (isClassicJsScript(script.type)) {
             // Wrap non-modules in an anonymous function so they don't run in the global scope
             script.textContent = `(() => { ${script.innerHTML} })();`
         }

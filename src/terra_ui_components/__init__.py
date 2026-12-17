@@ -10,6 +10,7 @@ from .dialog import TerraDialog
 from .earthdata_login import AuthStatus, TerraEarthdataLogin
 from .input import TerraInput
 from .login import TerraLogin
+from .plot import TerraPlot
 from .plot_toolbar import TerraPlotToolbar
 from .slider import TerraSlider
 from .time_average_map import TerraTimeAverageMap
@@ -29,6 +30,7 @@ __all__ = [
     "TerraEarthdataLogin",
     "TerraInput",
     "TerraLogin",
+    "TerraPlot",
     "TerraPlotToolbar",
     "TerraSlider",
     "TerraTimeAverageMap",
