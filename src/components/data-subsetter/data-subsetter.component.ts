@@ -566,7 +566,7 @@ console.log("updated: changedProps: ",changedProps)
             this.collectionWithServices?.collection?.EntryTitle ?? 
             (this.lastCollectionEntryId ? 
                 "Choose a new collection" 
-                : "No data collection selected.  Please choose one!")
+                : "No data collection selected.  Please choose one.")
 
         const hasCapabilitiesError =
             !this.collectionWithServices &&
@@ -1315,7 +1315,6 @@ console.log("updated: changedProps: ",changedProps)
                                                 this.collectionLoading = true
                                                 this.showCollectionSearch = false
                                                 this.collectionSearchResultsVisible = false
-                                                //console.log("selecting collection, shortname: ",this.shortName)
                                                 this.requestUpdate()
                                             }}
                                             style="cursor: pointer;"
