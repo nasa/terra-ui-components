@@ -5,8 +5,9 @@ import { createRef, ref } from 'lit/directives/ref.js'
 import { Temporal } from 'temporal-polyfill'
 import TerraElement from '../../internal/terra-element.js'
 import componentStyles from '../../styles/component.styles.js'
-import { to12Hour, to24Hour } from '../../utilities/date.js'
+import { getTimezoneInfo, to12Hour, to24Hour } from '../../utilities/date.js'
 import TerraAccordion from '../accordion/accordion.component.js'
+import TerraBadge from '../badge/badge.component.js'
 import TerraButton from '../button/button.component.js'
 import TerraDropdown from '../dropdown/dropdown.component.js'
 import TerraInput from '../input/input.component.js'
@@ -40,6 +41,7 @@ export interface PresetRange {
  * @dependency terra-button
  * @dependency terra-dropdown
  * @dependency terra-accordion
+ * @dependency terra-badge
  *
  * @slot - The default slot.
  *
@@ -50,6 +52,7 @@ export interface PresetRange {
  * @csspart input - The date input element (terra-input).
  * @csspart calendar - The calendar dropdown.
  * @csspart sidebar - The preset ranges sidebar.
+ * @csspart timezone-badge - The timezone indicator pill in the input suffix.
  *
  * @cssproperty --terra-date-picker-* - All date picker design tokens from horizon.css are supported.
  */
@@ -60,6 +63,7 @@ export default class TerraDatePicker extends TerraElement {
         'terra-input': TerraInput,
         'terra-dropdown': TerraDropdown,
         'terra-accordion': TerraAccordion,
+        'terra-badge': TerraBadge,
     }
 
     @property() id: string
@@ -98,6 +102,8 @@ export default class TerraDatePicker extends TerraElement {
     @property() timezone?: string
     /** Display time in 12-hour format with AM/PM. Requires enable-time. Internal values remain UTC. */
     @property({ type: Boolean, attribute: 'twelve-hour' }) twelveHour = false
+    /** Hide the timezone pill badge in the input suffix when enable-time is true. */
+    @property({ attribute: 'hide-timezone', type: Boolean }) hideTimezone = false
 
     @state() isOpen = false
     @state() leftMonth: Temporal.PlainDate = Temporal.Now.plainDateISO().with({
@@ -2803,6 +2809,59 @@ export default class TerraDatePicker extends TerraElement {
         `
     }
 
+    /**
+     * Resolves the reference `Date` used to format the timezone badge's DST
+     * abbreviation (e.g., `EST` vs `EDT`) for the start or end input.
+     */
+    #getTimezoneReferenceDate(isStart: boolean, timeZone: string): Date {
+        const useEnd = !isStart && Boolean(this.selectedEnd)
+        const date = useEnd ? this.selectedEnd : this.selectedStart
+        if (!date) {
+            return new Date()
+        }
+
+        const selection: DateTimeSelection = {
+            date,
+            hour: useEnd ? this.endHour : this.startHour,
+            minute: useEnd ? this.endMinute : this.startMinute,
+            second: useEnd ? this.endSecond : this.startSecond,
+            disambiguation: useEnd
+                ? this.endDisambiguation
+                : this.startDisambiguation,
+        }
+
+        return new Date(toInstant(selection, timeZone).epochMilliseconds)
+    }
+
+    #renderTimezoneBadge(isStart = true) {
+        if (!this.enableTime || this.hideTimezone) {
+            return nothing
+        }
+
+        // Use resolveTimezone silently here; invalid-timezone warnings are
+        // logged once by #getValidTimezone() during prop/state updates rather
+        // than on every render pass.
+        const timeZone = resolveTimezone(this.timezone)
+        const refDate = this.#getTimezoneReferenceDate(isStart, timeZone)
+        const info = getTimezoneInfo(timeZone, refDate)
+
+        return html`
+            <terra-badge
+                slot="suffix"
+                class="date-picker__timezone-badge"
+                variant="neutral"
+                pill
+                size="small"
+                role="presentation"
+                title="${info.full}"
+                aria-label="Timezone: ${info.full}"
+                part="timezone-badge"
+            >
+                ${info.short}
+            </terra-badge>
+        `
+    }
+
     private renderCalendarIcon() {
         return html`
             <svg
@@ -2893,6 +2952,7 @@ export default class TerraDatePicker extends TerraElement {
                                       placeholder=${this.startPlaceholder}
                                       name="start-date"
                                   >
+                                      ${this.#renderTimezoneBadge(true)}
                                       ${this.renderCalendarIcon()}
                                   </terra-input>
                                   <terra-input
@@ -2910,6 +2970,7 @@ export default class TerraDatePicker extends TerraElement {
                                       placeholder=${this.endPlaceholder}
                                       name="end-date"
                                   >
+                                      ${this.#renderTimezoneBadge(false)}
                                       ${this.renderCalendarIcon()}
                                   </terra-input>
                               </div>
@@ -2925,6 +2986,7 @@ export default class TerraDatePicker extends TerraElement {
                                   @keydown=${this.#handleKeydown}
                                   name="date"
                               >
+                                  ${this.#renderTimezoneBadge(true)}
                                   ${this.renderCalendarIcon()}
                               </terra-input>
                           `
@@ -2996,6 +3058,7 @@ export default class TerraDatePicker extends TerraElement {
                                       @keydown=${this.#handleKeydown}
                                       name="start-date"
                                   >
+                                      ${this.#renderTimezoneBadge(true)}
                                       ${this.renderCalendarIcon()}
                                   </terra-input>
                                   ${this.#renderCalendarContent()}
@@ -3023,6 +3086,7 @@ export default class TerraDatePicker extends TerraElement {
                                       @keydown=${this.#handleKeydown}
                                       name="end-date"
                                   >
+                                      ${this.#renderTimezoneBadge(false)}
                                       ${this.renderCalendarIcon()}
                                   </terra-input>
                                   ${this.#renderCalendarContent()}
@@ -3049,6 +3113,7 @@ export default class TerraDatePicker extends TerraElement {
                                   @keydown=${this.#handleKeydown}
                                   name="date"
                               >
+                                  ${this.#renderTimezoneBadge(true)}
                                   ${this.renderCalendarIcon()}
                               </terra-input>
                               ${this.#renderCalendarContent()}

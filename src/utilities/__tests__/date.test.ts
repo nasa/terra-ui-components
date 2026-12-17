@@ -2,6 +2,7 @@ import { expect } from '@open-wc/testing'
 import sinon from 'sinon'
 import {
     formatDate,
+    getTimezoneInfo,
     getYesterdayIsoDate,
     isDateRangeContained,
     to12Hour,
@@ -88,6 +89,38 @@ describe('date utilities', () => {
             expect(to24Hour(1, 'PM')).to.equal(13)
             expect(to24Hour(3, 'PM')).to.equal(15)
             expect(to24Hour(11, 'PM')).to.equal(23)
+        })
+    })
+
+    describe('getTimezoneInfo', () => {
+        it('defaults to UTC when timezone is undefined or empty', () => {
+            const info = getTimezoneInfo()
+            expect(info.short).to.equal('UTC')
+            expect(info.full).to.equal('Coordinated Universal Time (UTC)')
+
+            const emptyInfo = getTimezoneInfo('')
+            expect(emptyInfo.short).to.equal('UTC')
+            expect(emptyInfo.full).to.equal('Coordinated Universal Time (UTC)')
+        })
+
+        it('returns short and full info for America/New_York in summer', () => {
+            const summer = new Date('2024-07-15T12:00:00Z')
+            const info = getTimezoneInfo('America/New_York', summer)
+            expect(info.short).to.equal('EDT')
+            expect(info.full).to.equal('America/New_York (Eastern Daylight Time)')
+        })
+
+        it('returns short and full info for America/New_York in winter', () => {
+            const winter = new Date('2024-01-15T12:00:00Z')
+            const info = getTimezoneInfo('America/New_York', winter)
+            expect(info.short).to.equal('EST')
+            expect(info.full).to.equal('America/New_York (Eastern Standard Time)')
+        })
+
+        it('handles invalid timezone gracefully without throwing', () => {
+            const info = getTimezoneInfo('Invalid/Timezone')
+            expect(info.short).to.equal('Invalid/Timezone')
+            expect(info.full).to.equal('Invalid/Timezone')
         })
     })
 })

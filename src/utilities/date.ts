@@ -123,6 +123,55 @@ export function getYesterdayIsoDate(): string {
     return yesterday.toISOString().slice(0, 10)
 }
 
+export interface TimezoneInfo {
+    short: string
+    full: string
+}
+
+/**
+ * Returns localized short abbreviation and full display name for a given timezone and reference date.
+ * When no timezone is provided, defaults to 'UTC'.
+ */
+export function getTimezoneInfo(
+    timezone?: string,
+    refDate: Date = new Date()
+): TimezoneInfo {
+    const tz = timezone || 'UTC'
+    try {
+        const d = refDate && !Number.isNaN(refDate.getTime()) ? refDate : new Date()
+        const shortPart =
+            new Intl.DateTimeFormat('en-US', {
+                timeZone: tz,
+                timeZoneName: 'short',
+                hour: 'numeric',
+            })
+                .formatToParts(d)
+                .find(p => p.type === 'timeZoneName')?.value || tz
+
+        const longPart = new Intl.DateTimeFormat('en-US', {
+            timeZone: tz,
+            timeZoneName: 'long',
+            hour: 'numeric',
+        })
+            .formatToParts(d)
+            .find(p => p.type === 'timeZoneName')?.value
+
+        return {
+            short: shortPart,
+            full: longPart
+                ? tz === 'UTC'
+                    ? 'Coordinated Universal Time (UTC)'
+                    : `${tz} (${longPart})`
+                : tz,
+        }
+    } catch {
+        return {
+            short: tz,
+            full: tz,
+        }
+    }
+}
+
 /**
  * ---------------------------------------------------------------------------
  * Clock & Time-of-Day Utilities

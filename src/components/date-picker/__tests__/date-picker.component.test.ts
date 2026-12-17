@@ -2,7 +2,6 @@ import { expect, fixture, html } from '@open-wc/testing'
 import { elementUpdated, oneEvent } from '@open-wc/testing-helpers'
 import { Temporal } from 'temporal-polyfill'
 import '../date-picker.js'
-import { to12Hour, to24Hour } from '../../../utilities/date.js'
 import type TerraDatePicker from '../date-picker.js'
 
 // Helper to get a date string in YYYY-MM-DD format
@@ -2266,26 +2265,6 @@ describe('<terra-date-picker>', () => {
             expect(input?.value).to.include('03:30:00')
         })
 
-        it('to12Hour converts midnight (0) to 12 AM', () => {
-            const result = to12Hour(0)
-            expect(result.hour).to.equal(12)
-            expect(result.period).to.equal('AM')
-        })
-
-        it('to12Hour converts noon (12) to 12 PM', () => {
-            const result = to12Hour(12)
-            expect(result.hour).to.equal(12)
-            expect(result.period).to.equal('PM')
-        })
-
-        it('to24Hour converts 12 AM to 0', () => {
-            expect(to24Hour(12, 'AM')).to.equal(0)
-        })
-
-        it('to24Hour converts 12 PM to 12', () => {
-            expect(to24Hour(12, 'PM')).to.equal(12)
-        })
-
         it('togglePeriod flips start AM to PM and keeps UTC correct', async () => {
             // UTC 09:00 → AM in 12h; toggle → PM → UTC 21:00
             const el: TerraDatePicker = await fixture(html`
@@ -2382,6 +2361,124 @@ describe('<terra-date-picker>', () => {
             input?.dispatchEvent(new CustomEvent('terra-blur'))
             const { detail } = await listener
             expect(detail.startDate).to.match(/T15:30:00\.000Z$/)
+        })
+    })
+
+    describe('timezone signifier badge', () => {
+        it('does not display badge when enable-time is false', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker start-date="2024-03-20"></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badge = el.shadowRoot?.querySelector('.date-picker__timezone-badge')
+            expect(badge).to.be.null
+        })
+
+        it('displays UTC badge by default when enable-time is true', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    enable-time
+                    start-date="2024-03-20T10:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badge = el.shadowRoot?.querySelector('.date-picker__timezone-badge')
+            expect(badge).to.exist
+            expect(badge?.tagName.toLowerCase()).to.equal('terra-badge')
+            expect(badge?.getAttribute('size')).to.equal('small')
+            expect(badge?.getAttribute('variant')).to.equal('neutral')
+            expect(badge?.hasAttribute('pill')).to.be.true
+            expect(badge?.getAttribute('role')).to.equal('presentation')
+            expect(badge?.textContent?.trim()).to.equal('UTC')
+            expect(badge?.getAttribute('title')).to.equal(
+                'Coordinated Universal Time (UTC)'
+            )
+        })
+
+        it('displays configured timezone abbreviation when timezone is set', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    enable-time
+                    timezone="America/New_York"
+                    start-date="2024-07-20T10:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badge = el.shadowRoot?.querySelector('.date-picker__timezone-badge')
+            expect(badge).to.exist
+            expect(badge?.textContent?.trim()).to.equal('EDT')
+            expect(badge?.getAttribute('title')).to.contain('America/New_York')
+        })
+
+        it('falls back to UTC badge when configured timezone is invalid', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    enable-time
+                    timezone="Invalid/Timezone"
+                    start-date="2024-07-20T10:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badge = el.shadowRoot?.querySelector('.date-picker__timezone-badge')
+            expect(badge).to.exist
+            expect(badge?.textContent?.trim()).to.equal('UTC')
+            expect(badge?.getAttribute('title')).to.equal(
+                'Coordinated Universal Time (UTC)'
+            )
+        })
+
+        it('does not display badge when hide-timezone is set', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    enable-time
+                    hide-timezone
+                    timezone="America/New_York"
+                    start-date="2024-03-20T10:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badge = el.shadowRoot?.querySelector('.date-picker__timezone-badge')
+            expect(badge).to.be.null
+        })
+
+        it('displays timezone badges on both inputs when split-inputs is true', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    range
+                    split-inputs
+                    enable-time
+                    timezone="America/New_York"
+                    start-date="2024-07-20T10:00:00Z"
+                    end-date="2024-07-25T15:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badges = el.shadowRoot?.querySelectorAll(
+                '.date-picker__timezone-badge'
+            )
+            expect(badges?.length).to.equal(2)
+            expect(badges?.[0].textContent?.trim()).to.equal('EDT')
+            expect(badges?.[1].textContent?.trim()).to.equal('EDT')
+        })
+
+        it('displays distinct DST abbreviations across split inputs when range spans DST', async () => {
+            const el: TerraDatePicker = await fixture(html`
+                <terra-date-picker
+                    range
+                    split-inputs
+                    enable-time
+                    timezone="America/New_York"
+                    start-date="2024-01-15T12:00:00Z"
+                    end-date="2024-07-15T12:00:00Z"
+                ></terra-date-picker>
+            `)
+            await elementUpdated(el)
+            const badges = el.shadowRoot?.querySelectorAll(
+                '.date-picker__timezone-badge'
+            )
+            expect(badges?.length).to.equal(2)
+            expect(badges?.[0].textContent?.trim()).to.equal('EST')
+            expect(badges?.[1].textContent?.trim()).to.equal('EDT')
         })
     })
 
