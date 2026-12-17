@@ -519,7 +519,10 @@ export default class TerraDataSubsetter extends AuthMixin(
         return nothing
     }
 
-    #getPreviousCollectionButton(): ReturnType<typeof html> | undefined {
+    #getPreviousCollectionButton():
+        | ReturnType<typeof html>
+        | typeof nothing
+        | undefined {
         if (this.lastCollectionEntryId) {
             return html`
                 <terra-button 
@@ -537,7 +540,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                 </terra-button>
             `
         }
-        return undefined
+        return nothing
     }
 
     #showCollectionSearchForm() {
