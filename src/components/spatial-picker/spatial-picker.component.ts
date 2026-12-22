@@ -96,6 +96,9 @@ export default class TerraSpatialPicker extends TerraElement {
     /** The canonical serialized value passed down to terra-map. */
     @state() private mapValue: string | undefined
 
+    // Polygons and circles have no serialized value in the coordinate input.
+    private hasMapOnlyShape = false
+
     @state() error: string = ''
 
     dropdownRef = createRef<TerraDropdown>()
@@ -217,9 +220,11 @@ export default class TerraSpatialPicker extends TerraElement {
             value = detail.bounds
         } else if (detail.type === MapEventType.POINT && detail.latLng) {
             value = detail.latLng
-        }
-        // polygon / circle: not yet supported in the input field — just re-emit
-        else {
+        } else {
+            this.hasMapOnlyShape =
+                detail.type === MapEventType.POLYGON ||
+                detail.type === MapEventType.CIRCLE
+            event.stopPropagation()
             this.emit('terra-map-change', { detail })
             return
         }
@@ -332,7 +337,10 @@ export default class TerraSpatialPicker extends TerraElement {
 
     private _clearValue() {
         // The map can report a clear after the picker has already cleared its value.
-        const hadValue = Boolean(this.mapValue || this.initialValue)
+        const hadValue = Boolean(
+            this.mapValue || this.initialValue || this.hasMapOnlyShape
+        )
+        this.hasMapOnlyShape = false
 
         this.error = ''
         this.mapValue = undefined
