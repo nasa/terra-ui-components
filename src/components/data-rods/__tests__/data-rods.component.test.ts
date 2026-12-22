@@ -1,4 +1,5 @@
 import { expect, fixture, html } from '@open-wc/testing'
+import sinon from 'sinon'
 import '../data-rods.js'
 
 type TestDataRodsElement = HTMLElement & {
@@ -6,6 +7,20 @@ type TestDataRodsElement = HTMLElement & {
 }
 
 describe('<terra-data-rods>', () => {
+    beforeEach(() => {
+        // Both the combobox and the selected variable task query the catalog.
+        sinon.stub(globalThis, 'fetch').callsFake(async () =>
+            Response.json({
+                response: { numFound: 0, docs: [] },
+                facet_counts: { facet_fields: {} },
+            })
+        )
+    })
+
+    afterEach(() => {
+        sinon.restore()
+    })
+
     it('clears stored coordinates and prevents reusing them on variable change', async () => {
         const el = await fixture<
             TestDataRodsElement & {

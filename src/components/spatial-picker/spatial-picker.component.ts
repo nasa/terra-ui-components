@@ -19,6 +19,8 @@ import styles from './spatial-picker.styles.js'
  * @documentation https://terra-ui.netlify.app/components/spatial-picker
  * @status stable
  * @since 1.0
+ *
+ * @event terra-map-change - Emitted when the user selects or clears a location. On clear, `detail.cause` is `'clear'`.
  */
 export default class TerraSpatialPicker extends TerraElement {
     static styles: CSSResultGroup = [componentStyles, styles]
@@ -329,13 +331,18 @@ export default class TerraSpatialPicker extends TerraElement {
     }
 
     private _clearValue() {
+        // The map can report a clear after the picker has already cleared its value.
+        const hadValue = Boolean(this.mapValue || this.initialValue)
+
         this.error = ''
         this.mapValue = undefined
         this.initialValue = ''
         this.terraInput?.setCustomValidity('')
         if (this.terraInput) this.terraInput.value = ''
         this._updateURLParam(null)
-        this.emit('terra-map-change', { detail: { cause: 'clear' } })
+        if (hadValue) {
+            this.emit('terra-map-change', { detail: { cause: 'clear' } })
+        }
     }
 
     private _emitChange(value: LatLng | LatLngBounds) {
