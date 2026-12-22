@@ -365,7 +365,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
     }
 
     #handleMapChange(event: TerraMapChangeEvent) {
-        this.#updateLocation(event.detail)
+        this.#updateLocation(event.detail.cause === 'clear' ? null : event.detail)
     }
 
     #handleDateRangeChange(event: CustomEvent) {

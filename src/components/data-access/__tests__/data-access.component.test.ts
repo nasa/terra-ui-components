@@ -1,7 +1,18 @@
 import { expect, fixture, html } from '@open-wc/testing'
+import sinon from 'sinon'
+import giovanniApi from '../../../apis/giovanni.api.js'
 import '../data-access.js'
 
 describe('<terra-data-access>', () => {
+    beforeEach(() => {
+        sinon.stub(giovanniApi, 'getConfiguredVariables').resolves([])
+        sinon.stub(giovanniApi, 'getShapeFiles').resolves([])
+    })
+
+    afterEach(() => {
+        sinon.restore()
+    })
+
     it('should render a component', async () => {
         const el = await fixture(html`<terra-data-access></terra-data-access>`)
 
@@ -24,6 +35,19 @@ describe('<terra-data-access>', () => {
         expect(spatialButton).to.exist
         expect(dateButton).to.exist
         expect(resultsInfo?.textContent).to.include('files selected')
+    })
+
+    it('removes the spatial filter when the picker is cleared', async () => {
+        const el = await fixture<HTMLElementTagNameMap['terra-data-access']>(
+            html`<terra-data-access></terra-data-access>`
+        )
+        const picker = el.shadowRoot!.querySelector('terra-spatial-picker')!
+        picker.setValue('10,20')
+        expect(el.searchParams.location).to.exist
+
+        picker.clear()
+
+        expect(el.searchParams.location).to.be.null
     })
 
     it('should not render cloud cover filter until cloudCoverRange exists', async () => {

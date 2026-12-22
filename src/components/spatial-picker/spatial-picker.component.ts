@@ -19,6 +19,8 @@ import styles from './spatial-picker.styles.js'
  * @documentation https://terra-ui.netlify.app/components/spatial-picker
  * @status stable
  * @since 1.0
+ *
+ * @event terra-map-change - Emitted when the user selects or clears a location. On clear, `detail.cause` is `'clear'`.
  */
 export default class TerraSpatialPicker extends TerraElement {
     static styles: CSSResultGroup = [componentStyles, styles]
@@ -93,6 +95,9 @@ export default class TerraSpatialPicker extends TerraElement {
 
     /** The canonical serialized value passed down to terra-map. */
     @state() private mapValue: string | undefined
+
+    // Polygons and circles have no serialized value in the coordinate input.
+    private hasMapOnlyShape = false
 
     @state() error: string = ''
 
@@ -202,6 +207,7 @@ export default class TerraSpatialPicker extends TerraElement {
         const detail = event.detail
 
         if (detail.cause === 'clear') {
+            event.stopPropagation()
             this._clearValue()
             return
         }
@@ -214,9 +220,11 @@ export default class TerraSpatialPicker extends TerraElement {
             value = detail.bounds
         } else if (detail.type === MapEventType.POINT && detail.latLng) {
             value = detail.latLng
-        }
-        // polygon / circle: not yet supported in the input field — just re-emit
-        else {
+        } else {
+            this.hasMapOnlyShape =
+                detail.type === MapEventType.POLYGON ||
+                detail.type === MapEventType.CIRCLE
+            event.stopPropagation()
             this.emit('terra-map-change', { detail })
             return
         }
@@ -328,11 +336,21 @@ export default class TerraSpatialPicker extends TerraElement {
     }
 
     private _clearValue() {
+        // The map can report a clear after the picker has already cleared its value.
+        const hadValue = Boolean(
+            this.mapValue || this.initialValue || this.hasMapOnlyShape
+        )
+        this.hasMapOnlyShape = false
+
         this.error = ''
         this.mapValue = undefined
+        this.initialValue = ''
         this.terraInput?.setCustomValidity('')
         if (this.terraInput) this.terraInput.value = ''
         this._updateURLParam(null)
+        if (hadValue) {
+            this.emit('terra-map-change', { detail: { cause: 'clear' } })
+        }
     }
 
     private _emitChange(value: LatLng | LatLngBounds) {

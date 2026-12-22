@@ -305,9 +305,19 @@ export default class TerraDataRods extends AuthMixin(TerraElement) {
         this.lastChanged = 'variable'
 
         this.compatibilityWarning()
+        if (!this.location) {
+            this.spatialWarningMessage = 'Enter a point to generate a plot.'
+        }
     }
 
     #handleMapChange(event: TerraMapChangeEvent) {
+        if (event.detail.cause === 'clear') {
+            this.location = undefined
+            this.lastChanged = 'location'
+            this.compatibilityWarning()
+            return
+        }
+
         if (event.detail.type === MapEventType.POINT) {
             // TODO: we may want to pick a `toFixed()` length in the spatial picker and stick with it.
             this.location = `${event.detail.latLng.lat.toFixed(4)},${event.detail.latLng.lng.toFixed(4)}`
