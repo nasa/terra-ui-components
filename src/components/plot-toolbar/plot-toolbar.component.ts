@@ -956,7 +956,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                 this.dataType === 'geotiff'
                     ? html`
                       <p>
-                          This plot can be downloaded as a
+                          Download as a
                           <abbr title="Geotiff">GeoTIFF</abbr>, a
                           <abbr title="Portable Network Graphic">PNG</abbr>, or a
                           <abbr title="Joint Photographic Experts Group">JPG</abbr>
@@ -965,7 +965,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                   `
                     : html`
                       <p>
-                          This plot can be downloaded as a
+                          Download as a
                           <abbr title="Portable Network Graphic">PNG</abbr> or
                           <abbr title="Joint Photographic Experts Group">JPG</abbr>
                           image, or as
