@@ -74,6 +74,9 @@ export default class TerraDateRangeSlider extends TerraElement {
 
     firstUpdated() {
         this.renderSlider()
+
+        // The disabled watcher first runs before the slider exists, so apply the initial state now.
+        this.disabledChanged()
     }
 
     renderSlider() {
