@@ -1725,6 +1725,37 @@ describe('<terra-date-picker>', () => {
                 expect(invalidEventFired).to.be.true
             })
 
+            it('should select the local calendar day of a Date when no timezone is set', async () => {
+                const el = await fixture<TerraDatePicker>(html`
+                    <terra-date-picker inline></terra-date-picker>
+                `)
+                await elementUpdated(el)
+
+                // Local midnight on March 10 at UTC+5. The local getters are stubbed
+                // so the test does not depend on the machine's timezone.
+                const date = new Date('2024-03-09T19:00:00.000Z')
+                date.getFullYear = () => 2024
+                date.getMonth = () => 2
+                date.getDate = () => 10
+
+                el.selectDate(date)
+                await elementUpdated(el)
+
+                expect(formatDate(el.selectedStart)).to.equal('2024-03-10')
+            })
+
+            it('should select the day of a Date in the configured timezone', async () => {
+                const el = await fixture<TerraDatePicker>(html`
+                    <terra-date-picker inline timezone="Asia/Tokyo"></terra-date-picker>
+                `)
+                await elementUpdated(el)
+
+                el.selectDate(new Date('2024-03-09T19:00:00.000Z'))
+                await elementUpdated(el)
+
+                expect(formatDate(el.selectedStart)).to.equal('2024-03-10')
+            })
+
             it('should not select date when clicking disabled date after maxDate', async () => {
                 const el = await fixture<TerraDatePicker>(html`
                     <terra-date-picker
