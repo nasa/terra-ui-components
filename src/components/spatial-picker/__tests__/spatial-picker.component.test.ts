@@ -56,5 +56,35 @@ describe('<terra-spatial-picker>', () => {
 
             expect(changes).to.deep.equal([draw, { cause: 'clear' }])
         })
+
+        it(`keeps a ${shape.type} when the empty input is focused and left`, async () => {
+            const picker = await fixture<
+                HTMLElementTagNameMap['terra-spatial-picker']
+            >(
+                html`<terra-spatial-picker inline show-polygon-selection></terra-spatial-picker>`
+            )
+            const changes: unknown[] = []
+            picker.addEventListener('terra-map-change', event =>
+                changes.push(event.detail)
+            )
+            const draw = { cause: 'draw', ...shape }
+
+            picker.map.dispatchEvent(
+                new CustomEvent('terra-map-change', {
+                    detail: draw,
+                    bubbles: true,
+                    composed: true,
+                })
+            )
+
+            // The input holds no text for these shapes, so this is a user clicking
+            // into an empty box and clicking away again without typing.
+            const input = picker.shadowRoot!.querySelector('terra-input')!
+            input.focus()
+            input.blur()
+            await picker.updateComplete
+
+            expect(changes).to.deep.equal([draw])
+        })
     }
 })
