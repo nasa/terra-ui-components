@@ -566,8 +566,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months (simulating user navigation)
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in September
@@ -590,8 +590,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in December
@@ -614,8 +614,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in March (neither visible month)
@@ -799,7 +799,7 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Navigate to a month with dates after max-date
-            el.leftMonth = new Date(2024, 2, 1) // March
+            el.leftMonth = new Temporal.PlainDate(2024, 3, 1) // March
             await elementUpdated(el)
 
             // Find a date after max-date
