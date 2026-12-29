@@ -1,8 +1,10 @@
 import { expect } from '@open-wc/testing'
 import sinon from 'sinon'
+import type { Variable as CatalogVariable } from '../../browse-variables/browse-variables.types.js'
 import { TimeSeriesReconciliationStatus } from '../time-series.types.js'
 import {
     buildTimeSeriesCsvFilename,
+    buildTimeSeriesExportFiles,
     buildTimeSeriesZipFilename,
     mergeTimeSeriesHeaders,
     parseTimeSeriesCsv,
@@ -548,6 +550,139 @@ describe('time-series-csv', () => {
                 })
             ).to.equal(
                 'GPM_3IMERGHH_07_precipitation_33.9375_-86.9375_2019-01-01_to_2019-03-01.zip'
+            )
+        })
+    })
+
+    describe('buildTimeSeriesExportFiles', () => {
+        const makeVariable = (id: string, shortName = 'precipitation') =>
+            ({
+                dataFieldId: id,
+                dataFieldShortName: shortName,
+                dataFieldAccessName: shortName,
+            }) as CatalogVariable
+
+        it('returns a single CSV entry without CSV_Notes.txt for a clean single-variable export', () => {
+            const parsed = parseTimeSeriesCsv(
+                POINT_TIMESERIES_CSV,
+                passthroughNormalize
+            )
+            const exportedAt = new Date('2026-05-01T18:30:45.000Z')
+
+            const result = buildTimeSeriesExportFiles({
+                series: [
+                    {
+                        variable: makeVariable('GPM_3IMERGHH_07_precipitation'),
+                        timeSeries: parsed,
+                        data: [
+                            {
+                                timestamp: '2019-01-01T06:00:00.000Z',
+                                value: '0.10',
+                            },
+                        ],
+                        reconciliationStatus:
+                            TimeSeriesReconciliationStatus.SingleRequest,
+                    },
+                ],
+                location: '33.9375,-86.9375',
+                startDate: '2019-01-01T06:00:00Z',
+                endDate: '2019-01-01T07:00:00Z',
+                exportedAt,
+            })
+
+            expect(result.files).to.have.length(1)
+            expect(result.files[0].filename).to.equal(
+                'GPM_3IMERGHH_07_precipitation_33.9375_-86.9375_2019-01-01_to_2019-01-01.csv'
+            )
+            expect(result.files[0].modifiedAt).to.equal(exportedAt)
+            expect(result.files[0].content).to.be.a('string')
+            expect(result.zipFilename).to.equal(
+                'GPM_3IMERGHH_07_precipitation_33.9375_-86.9375_2019-01-01_to_2019-01-01.zip'
+            )
+        })
+
+        it('appends CSV_Notes.txt when a series emits reconciliation caveats (triggering zip for >1 files)', () => {
+            const parsed = parseTimeSeriesCsv(
+                POINT_TIMESERIES_CSV,
+                passthroughNormalize
+            )
+            parsed.header = {
+                ...parsed.header!,
+                omittedKeys: ['unit'],
+                omittedConflicts: [{ key: 'unit', values: ['mm/hr', 'm/s'] }],
+            }
+
+            const result = buildTimeSeriesExportFiles({
+                series: [
+                    {
+                        variable: makeVariable('GPM_3IMERGHH_07_precipitation'),
+                        timeSeries: parsed,
+                        data: [
+                            {
+                                timestamp: '2019-01-01T06:00:00.000Z',
+                                value: '0.10',
+                            },
+                        ],
+                        reconciliationStatus:
+                            TimeSeriesReconciliationStatus.StitchedChunks,
+                    },
+                ],
+                location: '33.9375,-86.9375',
+                startDate: '2019-01-01',
+                endDate: '2019-01-02',
+            })
+
+            expect(result.files).to.have.length(2)
+            expect(result.files[1].filename).to.equal('CSV_Notes.txt')
+            const notesText = result.files[1].content as string
+            expect(notesText).to.include(result.files[0].filename)
+            expect(notesText).to.include('unit')
+            expect(notesText).to.include('mm/hr')
+            expect(notesText).to.include('m/s')
+            expect(notesText.endsWith('\n')).to.be.true
+        })
+
+        it('deduplicates colliding filenames and uses time-series zip prefix for multi-variable exports', () => {
+            const parsed = parseTimeSeriesCsv(HARMONY_GAS_CSV, passthroughNormalize)
+
+            const result = buildTimeSeriesExportFiles({
+                series: [
+                    {
+                        variable: makeVariable('GPM_3IMERGHH_07_precipitation'),
+                        timeSeries: parsed,
+                        data: [
+                            {
+                                timestamp: '2009-01-01T00:30:00.000Z',
+                                value: '0.25',
+                            },
+                        ],
+                        reconciliationStatus:
+                            TimeSeriesReconciliationStatus.SingleRequest,
+                    },
+                    {
+                        variable: makeVariable('GPM_3IMERGHH_07_precipitation'),
+                        timeSeries: parsed,
+                        data: [
+                            {
+                                timestamp: '2009-01-01T01:00:00.000Z',
+                                value: '0.50',
+                            },
+                        ],
+                        reconciliationStatus:
+                            TimeSeriesReconciliationStatus.SingleRequest,
+                    },
+                ],
+                location: '62,5,95,40',
+                startDate: '01/01/2009',
+                endDate: '01/05/2009',
+            })
+
+            expect(result.files.map(file => file.filename)).to.deep.equal([
+                'GPM_3IMERGHH_07_precipitation_62_5_95_40_2009-01-01_to_2009-01-05.csv',
+                'GPM_3IMERGHH_07_precipitation_62_5_95_40_2009-01-01_to_2009-01-05_2.csv',
+            ])
+            expect(result.zipFilename).to.equal(
+                'time-series_62_5_95_40_2009-01-01_to_2009-01-05.zip'
             )
         })
     })

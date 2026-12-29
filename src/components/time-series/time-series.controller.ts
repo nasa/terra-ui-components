@@ -19,13 +19,17 @@ import type { Variable } from '../browse-variables/browse-variables.types.js'
 import { LatLng } from '../map/models/LatLng.js'
 import { LatLngBounds } from '../map/models/LatLngBounds.js'
 import type TerraTimeSeries from './time-series.component.js'
-import type {
-    TimeSeriesData,
-    TimeSeriesDataRow,
-    TimeSeriesMetadata,
-    VariableDbEntry,
+import {
+    type TimeSeriesCsvHeader,
+    type TimeSeriesData,
+    type TimeSeriesDataRow,
+    type TimeSeriesExportSeries,
+    type TimeSeriesMetadata,
+    TimeSeriesReconciliationStatus,
+    type VariableDbEntry,
 } from './time-series.types.js'
 import TimeSeriesCacheService from './time-series-cache.service.js'
+import { mergeTimeSeriesHeaders, parseTimeSeriesCsv } from './time-series-csv.js'
 
 const NUM_DATAPOINTS_TO_WARN_USER = 50000
 const HARMONY_LINK_PROXY_URL =
@@ -66,6 +70,13 @@ export class TimeSeriesController {
     lastTaskValue: Partial<Data>[] | undefined
 
     metadata: TimeSeriesMetadata
+
+    /**
+     * Per-variable export payloads retained alongside `lastTaskValue` for CSV/ZIP downloads.
+     * Kept separate from `this.metadata` (which only reflects the first series) so
+     * multi-variable exports preserve each variable's own header, rows, and provenance.
+     */
+    lastSeriesResults: TimeSeriesExportSeries[] | undefined
 
     #emitChunkProgress(currentChunk: number, totalChunks: number) {
         this.host.dispatchEvent(
@@ -157,6 +168,7 @@ export class TimeSeriesController {
                         .join('|')
                     if (currentVariableIds !== this.#lastFetchedVariableIds) {
                         this.lastTaskValue = undefined
+                        this.lastSeriesResults = undefined
                     }
                     return initialState
                 }
@@ -186,6 +198,16 @@ export class TimeSeriesController {
                 )
 
                 this.metadata = seriesResults[0]?.timeSeries.metadata
+                this.lastSeriesResults = seriesResults.map(
+                    ({ variable, timeSeries, filteredData }) => ({
+                        variable,
+                        timeSeries,
+                        data: filteredData,
+                        reconciliationStatus:
+                            timeSeries.reconciliationStatus ??
+                            TimeSeriesReconciliationStatus.SingleRequest,
+                    })
+                )
                 this.#lastFetchedVariableIds = this.#getRequestedVariables()
                     .map(v => v.dataFieldId)
                     .join('|')
@@ -259,11 +281,10 @@ export class TimeSeriesController {
         const hostStartDate = this.host.startDate
         const hostEndDate = this.host.endDate
 
-        if (!hostStartDate || !hostEndDate) {
+        if (!hostStartDate || !hostEndDate)
             throw new Error(
                 'Start and end date are required to fetch time series data'
             )
-        }
 
         const hasTimeComponent = (dateStr: string) => /T\d{2}:\d{2}/.test(dateStr)
         const startDate = getUTCDate(hostStartDate)
@@ -306,7 +327,11 @@ export class TimeSeriesController {
             }
 
             this.#lastHarmonyJobId = this.host.jobId
-            return this.#fetchHarmonyDataLink(dataLink, signal)
+            const jobSeries = await this.#fetchHarmonyDataLink(dataLink, signal)
+            return {
+                ...jobSeries,
+                reconciliationStatus: TimeSeriesReconciliationStatus.SingleRequest,
+            }
         }
 
         // check the database for any existing data (only when cache is enabled)
@@ -337,23 +362,7 @@ export class TimeSeriesController {
                 this.getCacheKey()
             )
 
-            // Filter fill values from cached data (in case old cached data contains fill values)
-            const fillValue = existingTerraData.metadata?.undef
-            const filteredData = this.#filterFillValues(
-                existingTerraData.data,
-                fillValue
-            )
-            const filteredTimeSeries: TimeSeriesData = {
-                ...existingTerraData,
-                data: filteredData,
-            }
-
-            // already have the data downloaded!
-            return this.#cacheService.getDataInRange(
-                filteredTimeSeries,
-                startDate,
-                endDate
-            )
+            return this.#sliceCachedTimeSeries(existingTerraData, startDate, endDate)
         }
 
         // Calculate what data we need to fetch (accounting for data we already have)
@@ -364,22 +373,7 @@ export class TimeSeriesController {
         )
 
         if (dataGaps.length === 0 && existingTerraData) {
-            // Filter fill values from cached data (in case old cached data contains fill values)
-            const filteredData = this.#filterFillValues(
-                existingTerraData.data,
-                existingTerraData.metadata?.undef
-            )
-            const filteredTimeSeries: TimeSeriesData = {
-                ...existingTerraData,
-                data: filteredData,
-            }
-
-            // No gaps to fill, return existing data
-            return this.#cacheService.getDataInRange(
-                filteredTimeSeries,
-                startDate,
-                endDate
-            )
+            return this.#sliceCachedTimeSeries(existingTerraData, startDate, endDate)
         }
 
         // We have gaps, so we'll need to request new data.
@@ -388,6 +382,8 @@ export class TimeSeriesController {
         let allData: TimeSeriesDataRow[] = existingTerraData?.data || []
         let metadata: TimeSeriesMetadata = (existingTerraData?.metadata ||
             {}) as TimeSeriesMetadata
+        let header: TimeSeriesCsvHeader | undefined = existingTerraData?.header
+        let fetchedChunkCount = 0
         let pendingGaps = dataGaps
 
         for (
@@ -428,22 +424,31 @@ export class TimeSeriesController {
                         catalogVariable
                     )
 
+                    fetchedChunkCount += 1
                     allData = [...allData, ...result.data]
-                    metadata = {
-                        ...metadata,
-                        ...result.metadata,
-                    } as TimeSeriesMetadata
+                    const mergedHeader = mergeTimeSeriesHeaders(
+                        { header, metadata },
+                        { header: result.header, metadata: result.metadata }
+                    )
+                    header = mergedHeader.header
+                    metadata = mergedHeader.metadata
 
                     allData = this.#cacheService.deduplicateByTimestamp(allData)
 
                     // Persist progressive chunk results so successful chunks are
                     // retained even if a later chunk is cancelled or fails.
                     if (this.host.cache) {
+                        const progressiveStatus =
+                            existingTerraData || fetchedChunkCount > 1
+                                ? TimeSeriesReconciliationStatus.StitchedChunks
+                                : TimeSeriesReconciliationStatus.SingleRequest
                         await this.#cacheService.storeConsolidatedData({
                             cacheKey,
                             variableEntryId,
                             environment: this.host.environment,
                             metadata,
+                            header,
+                            reconciliationStatus: progressiveStatus,
                             data: allData,
                         })
                     }
@@ -485,8 +490,15 @@ export class TimeSeriesController {
             )
         }
 
+        const wasStitched = Boolean(existingTerraData) || fetchedChunkCount > 1
+        const storedReconciliationStatus = wasStitched
+            ? TimeSeriesReconciliationStatus.StitchedChunks
+            : TimeSeriesReconciliationStatus.SingleRequest
+
         const consolidatedResult: TimeSeriesData = {
             metadata,
+            header,
+            reconciliationStatus: storedReconciliationStatus,
             data: allData,
         }
 
@@ -501,6 +513,8 @@ export class TimeSeriesController {
                 variableEntryId,
                 environment: this.host.environment,
                 metadata: consolidatedResult.metadata,
+                header: consolidatedResult.header,
+                reconciliationStatus: storedReconciliationStatus,
                 data: allData,
                 requestedStartDate: startDate,
                 requestedEndDate: endDate,
@@ -509,14 +523,65 @@ export class TimeSeriesController {
 
         // Filter fill values before returning (but keep them in cache)
         const filteredData = this.#filterFillValues(allData, metadata?.undef)
-        return this.#cacheService.getDataInRange(
+        const inRange = this.#cacheService.getDataInRange(
             {
                 metadata: consolidatedResult.metadata,
+                header: consolidatedResult.header,
                 data: filteredData,
             },
             startDate,
             endDate
         )
+
+        // Even a single server response can require reconciliation if `getDataInRange`
+        // trimmed rows outside the requested window.
+        const finalReconciliationStatus = wasStitched
+            ? TimeSeriesReconciliationStatus.StitchedChunks
+            : inRange.data.length < filteredData.length
+              ? TimeSeriesReconciliationStatus.CachedSlice
+              : TimeSeriesReconciliationStatus.SingleRequest
+
+        return {
+            ...inRange,
+            reconciliationStatus: finalReconciliationStatus,
+        }
+    }
+
+    /**
+     * Filters fill values, slices a cached entry to `[startDate, endDate]`, and
+     * computes the resulting provenance (`CachedSlice` if rows were trimmed,
+     * `StitchedChunks` if the cached entry was originally stitched, otherwise `CachedExact`).
+     */
+    #sliceCachedTimeSeries(
+        existingTerraData: VariableDbEntry,
+        startDate: Date,
+        endDate: Date
+    ): TimeSeriesData {
+        const filteredData = this.#filterFillValues(
+            existingTerraData.data,
+            existingTerraData.metadata?.undef
+        )
+        const sliced = this.#cacheService.getDataInRange(
+            {
+                ...existingTerraData,
+                data: filteredData,
+            },
+            startDate,
+            endDate
+        )
+
+        const reconciliationStatus =
+            sliced.data.length < filteredData.length
+                ? TimeSeriesReconciliationStatus.CachedSlice
+                : existingTerraData.reconciliationStatus ===
+                    TimeSeriesReconciliationStatus.StitchedChunks
+                  ? TimeSeriesReconciliationStatus.StitchedChunks
+                  : TimeSeriesReconciliationStatus.CachedExact
+
+        return {
+            ...sliced,
+            reconciliationStatus,
+        }
     }
 
     /**
@@ -684,52 +749,7 @@ export class TimeSeriesController {
      * this function parses the CSV data and returns an object of the metadata and the data
      */
     #parseTimeSeriesCsv(text: string) {
-        const lines = text
-            .split('\n')
-            .map(line => line.trim())
-            .filter(Boolean)
-
-        const metadata: Partial<TimeSeriesMetadata> = {}
-        const data: TimeSeriesDataRow[] = []
-
-        let inDataSection = false
-        let dataHeaders: string[] = []
-
-        for (const line of lines) {
-            if (!inDataSection) {
-                if (line.startsWith('Timestamp (UTC)') || line.startsWith('time,')) {
-                    // This marks the beginning of the data section
-                    dataHeaders = line.split(',').map(h => h.trim())
-                    inDataSection = true
-                    continue
-                }
-
-                // Otherwise, treat as metadata (key,value)
-                const [key, value] = line.split(',')
-                if (key && value !== undefined) {
-                    metadata[key.trim()] = value.trim()
-                }
-            } else {
-                // Now parsing data rows
-                const parts = line.split(',')
-                if (parts.length === dataHeaders.length) {
-                    const row: Array<string> = []
-                    for (let i = 0; i < dataHeaders.length; i++) {
-                        row.push(parts[i].trim())
-                    }
-
-                    // Normalize timestamp format
-                    const timestamp = this.#normalizeTimestamp(row[0])
-
-                    data.push({
-                        timestamp,
-                        value: row[1],
-                    })
-                }
-            }
-        }
-
-        return { metadata, data } as TimeSeriesData
+        return parseTimeSeriesCsv(text, this.#normalizeTimestamp)
     }
 
     /**

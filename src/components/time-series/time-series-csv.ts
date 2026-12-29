@@ -1,10 +1,12 @@
 import { escapeCsvCell, serializeCsv } from '../../utilities/csv.js'
 import { getUTCDate } from '../../utilities/date.js'
+import type { ZipEntry } from '../../utilities/zip.js'
 import type {
     TimeSeriesCsvHeader,
     TimeSeriesCsvHeaderEntry,
     TimeSeriesData,
     TimeSeriesDataRow,
+    TimeSeriesExportSeries,
     TimeSeriesHeaderConflict,
     TimeSeriesMetadata,
 } from './time-series.types.js'
@@ -33,6 +35,14 @@ export type TimeSeriesFilenameOptions = {
     endDate?: string
 }
 
+export type BuildTimeSeriesExportFilesOptions = {
+    series: TimeSeriesExportSeries[]
+    location?: string
+    startDate?: string
+    endDate?: string
+    exportedAt?: Date
+}
+
 /**
  * Normalized (lowercase) header keys derived from the requested date window or
  * aggregate statistics. Centralizing them here guarantees `mergeTimeSeriesHeaders`
@@ -54,6 +64,7 @@ const DEFAULT_CSV_FILENAME_PREFIX = 'time-series-data'
 const DEFAULT_ZIP_FILENAME_PREFIX = 'time-series'
 const CSV_EXTENSION = '.csv'
 const ZIP_EXTENSION = '.zip'
+const EXPORT_NOTES_FILENAME = 'CSV_Notes.txt'
 
 // ============================================================================
 // Public API (ordered top-down along the parse -> merge -> reconcile -> export flow)
@@ -478,6 +489,80 @@ export function buildTimeSeriesZipFilename(
         ZIP_EXTENSION
     )
 }
+
+/**
+ * Serializes all requested time-series entries into ready-to-download file entries
+ * and computes the archive filename. Appends `CSV_Notes.txt` only when at least one
+ * series produced reconciliation caveats (e.g., omitted conflicting fields, legacy
+ * cache reconstruction, or empty-data `mean` omission).
+ *
+ * Callers can apply a single universal rule on the result:
+ * `files.length === 1` -> direct `.csv` download; `files.length > 1` -> `.zip`.
+ */
+export function buildTimeSeriesExportFiles(
+    options: BuildTimeSeriesExportFilesOptions
+): { files: ZipEntry[]; zipFilename: string } {
+    const usedFilenames = new Set<string>()
+    const files: ZipEntry[] = []
+    const noteSections: string[] = []
+
+    for (const entry of options.series) {
+        const { variable } = entry
+        const { csv, notes } = serializeTimeSeriesCsv({
+            header: entry.timeSeries.header,
+            metadata: entry.timeSeries.metadata,
+            data: entry.data,
+            reconciliationStatus: entry.reconciliationStatus,
+            exportedAt: options.exportedAt,
+            variableName:
+                variable.dataFieldShortName ||
+                variable.dataFieldAccessName ||
+                variable.dataFieldId,
+            requestedStartDate: options.startDate,
+            requestedEndDate: options.endDate,
+        })
+
+        const baseFilename = buildTimeSeriesCsvFilename({
+            variableId: variable.dataFieldId,
+            location: options.location,
+            startDate: options.startDate,
+            endDate: options.endDate,
+        })
+        const filename = deduplicateFilename(baseFilename, usedFilenames)
+
+        files.push({
+            filename,
+            content: csv,
+            modifiedAt: options.exportedAt,
+        })
+
+        if (notes.length > 0) {
+            noteSections.push(
+                `${filename}:\n${notes.map(note => `- ${note}`).join('\n')}`
+            )
+        }
+    }
+
+    if (noteSections.length > 0) {
+        files.push({
+            filename: EXPORT_NOTES_FILENAME,
+            content: `${noteSections.join('\n\n')}\n`,
+            modifiedAt: options.exportedAt,
+        })
+    }
+
+    const zipFilename = buildTimeSeriesZipFilename({
+        variableId:
+            options.series.length === 1
+                ? options.series[0].variable.dataFieldId
+                : undefined,
+        location: options.location,
+        startDate: options.startDate,
+        endDate: options.endDate,
+    })
+
+    return { files, zipFilename }
+}
 // ============================================================================
 // Internal helpers
 // ============================================================================
@@ -742,4 +827,30 @@ function buildTimeSeriesFilename(
             : ''
 
     return [prefix, location, dateRange].filter(Boolean).join('_').concat(extension)
+}
+
+/**
+ * Ensures `filename` is unique within `usedFilenames`, inserting `_2`, `_3`, ...
+ * before `.csv` on collisions and recording the claimed name in `usedFilenames`.
+ */
+function deduplicateFilename(filename: string, usedFilenames: Set<string>): string {
+    if (!usedFilenames.has(filename)) {
+        usedFilenames.add(filename)
+        return filename
+    }
+
+    const stem = filename.endsWith(CSV_EXTENSION)
+        ? filename.slice(0, -CSV_EXTENSION.length)
+        : filename
+    const ext = filename.endsWith(CSV_EXTENSION) ? CSV_EXTENSION : ''
+
+    let suffix = 2
+    let candidate = `${stem}_${suffix}${ext}`
+    while (usedFilenames.has(candidate)) {
+        suffix += 1
+        candidate = `${stem}_${suffix}${ext}`
+    }
+
+    usedFilenames.add(candidate)
+    return candidate
 }

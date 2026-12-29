@@ -1,13 +1,15 @@
 import {
-    IndexedDbStores,
     deleteDataByKey,
     getDataByKey,
+    IndexedDbStores,
     storeDataByKey,
 } from '../../internal/indexeddb.js'
 import type {
+    TimeSeriesCsvHeader,
     TimeSeriesData,
     TimeSeriesDataRow,
     TimeSeriesMetadata,
+    TimeSeriesReconciliationStatus,
     VariableDbEntry,
 } from './time-series.types.js'
 
@@ -150,25 +152,31 @@ export class TimeSeriesCacheService {
 
     async storeConsolidatedData(options: {
         cacheKey: string
-        variableEntryId: string
-        environment?: string
-        metadata: Partial<TimeSeriesMetadata>
         data: TimeSeriesDataRow[]
+        environment?: string
+        /** Structured Cloud Giovanni CSV header block preserved for later CSV exports. */
+        header?: TimeSeriesCsvHeader
+        metadata: Partial<TimeSeriesMetadata>
+        /** Tracks whether the cached series came from a single request or stitched chunks. */
+        reconciliationStatus?: TimeSeriesReconciliationStatus
         /** The originally-requested start date. When provided, the stored range covers at least
          *  this date so that future requests for the same range don't detect a spurious gap
          *  just because Harmony returned data starting later than the requested start. */
         requestedStartDate?: Date
         /** The originally-requested end date. Same rationale as requestedStartDate. */
         requestedEndDate?: Date
+        variableEntryId: string
     }): Promise<void> {
         const {
             cacheKey,
-            variableEntryId,
-            environment,
-            metadata,
             data,
-            requestedStartDate,
+            environment,
+            header,
+            metadata,
+            reconciliationStatus,
             requestedEndDate,
+            requestedStartDate,
+            variableEntryId,
         } = options
 
         if (!cacheKey) {
@@ -209,14 +217,16 @@ export class TimeSeriesCacheService {
         }
 
         await storeDataByKey<VariableDbEntry>(IndexedDbStores.TIME_SERIES, cacheKey, {
-            variableEntryId,
-            key: cacheKey,
-            startDate: storedStart,
-            endDate: storedEnd,
-            metadata: metadata as TimeSeriesMetadata,
-            data: sortedData,
-            environment,
             cachedAt: Date.now(),
+            data: sortedData,
+            endDate: storedEnd,
+            environment,
+            ...(header && { header }),
+            key: cacheKey,
+            metadata: metadata as TimeSeriesMetadata,
+            ...(reconciliationStatus && { reconciliationStatus }),
+            startDate: storedStart,
+            variableEntryId,
         })
     }
 }
