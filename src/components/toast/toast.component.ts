@@ -235,7 +235,7 @@ export default class TerraToast extends TerraElement {
                 exportparts="base:base__base, icon:base__icon, message:base__message"
                 variant=${this.variant}
                 duration=${this.duration}
-                closable=${this.closable}
+                ?closable=${this.closable}
                 countdown=${this.countdown || ''}
                 appearance="filled"
             >
