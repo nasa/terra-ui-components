@@ -77,8 +77,15 @@ export type TimeSeriesHeaderConflict = {
  */
 export type TimeSeriesCsvHeader = {
     entries: TimeSeriesCsvHeaderEntry[]
-    /** Whether a blank line separated the header block from the data column header row. */
+    /** Whether a separator line sat between the header block and the data column header row. */
     hasBlankLineBeforeData: boolean
+    /**
+     * Exact non-empty separator line emitted by the backend (e.g., `","` from
+     * Harmony GAS's 2-column CSV writer). Omitted for standard empty blank lines
+     * (`""`). Preserved verbatim so downstream `pandas.read_csv` (default
+     * `skip_blank_lines=True`) and `csv.reader` scripts see identical row indices.
+     */
+    separatorLine?: string
     /** Trimmed column names from the data header row (e.g., `['Timestamp (UTC)', 'Data']`). */
     dataHeaders: string[]
     /**

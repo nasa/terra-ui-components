@@ -88,16 +88,22 @@ export function parseTimeSeriesCsv(
     let dataHeaders: string[] = []
     let inDataSection = false // Flips to true once we pass the column header row
     let hasBlankLineBeforeData = false
+    let separatorLine: string | undefined
     let sawBlankLineAfterHeader = false
+    let pendingSeparatorLine: string | undefined
 
     for (const rawLine of rawLines) {
         const trimmed = rawLine.trim()
 
         // Phase 1: Metadata header lines at the top of the CSV
         if (!inDataSection) {
-            if (trimmed === '') {
+            // Harmony GAS emits a bare `,` (empty 2-column CSV row) where `/timeseries`
+            // and Classic G4 emit an empty line; treat both as header-to-data separators
+            // and keep non-empty separators verbatim for downstream pandas/csv.reader parity.
+            if (trimmed === '' || /^,+$/.test(trimmed)) {
                 if (entries.length > 0) {
                     sawBlankLineAfterHeader = true
+                    pendingSeparatorLine = trimmed || undefined
                 }
 
                 continue
@@ -109,6 +115,7 @@ export function parseTimeSeriesCsv(
             // Keep the trailing comma on 'time,' so keys like 'time_resolution' don't match.
             if (lower.startsWith('timestamp (utc)') || lower.startsWith('time,')) {
                 hasBlankLineBeforeData = sawBlankLineAfterHeader
+                separatorLine = pendingSeparatorLine
                 dataHeaders = trimmed.split(',').map(header => header.trim())
                 inDataSection = true
 
@@ -154,6 +161,7 @@ export function parseTimeSeriesCsv(
         header: {
             entries,
             hasBlankLineBeforeData,
+            ...(separatorLine !== undefined ? { separatorLine } : {}),
             dataHeaders,
         },
     }
@@ -445,7 +453,7 @@ export function serializeTimeSeriesCsv(options: ReconcileTimeSeriesHeaderOptions
     )
 
     if (header.entries.length > 0 && header.hasBlankLineBeforeData) {
-        lines.push('')
+        lines.push(header.separatorLine ?? '')
     }
 
     const rows = options.data.map(row => [row.timestamp, row.value])
@@ -688,6 +696,9 @@ function cloneHeader(header?: TimeSeriesCsvHeader): TimeSeriesCsvHeader | undefi
     return {
         entries: header.entries.map(entry => ({ ...entry })),
         hasBlankLineBeforeData: header.hasBlankLineBeforeData,
+        ...(header.separatorLine !== undefined
+            ? { separatorLine: header.separatorLine }
+            : {}),
         dataHeaders: [...header.dataHeaders],
         ...(header.omittedKeys?.length
             ? { omittedKeys: [...header.omittedKeys] }

@@ -395,6 +395,43 @@ describe('time-series-csv', () => {
             expect(csv).to.equal('prod_name,GPM_3IMERGHH.07\nTimestamp (UTC),Data\n')
             expect(notes).to.have.length(1)
         })
+
+        it('preserves Harmony GAS comma-only separator lines verbatim across parse and serialize', () => {
+            const liveGasCsv = [
+                'User Start Date:,2009-01-01T05:00:00.000Z',
+                'User End Date:,2009-01-05T23:59:59.999Z',
+                'User Bounding Box:,"62, 5, 95, 40"',
+                'Fill Value:,-9999.900390625',
+                ',',
+                'time,mean_GPM_3IMERGHH_07_precipitation',
+                '2009-01-01T05:00:00,0.04347233',
+            ].join('\n')
+
+            const parsed = parseTimeSeriesCsv(liveGasCsv, ts => `${ts}.000Z`)
+            expect(parsed.header?.hasBlankLineBeforeData).to.be.true
+            expect(parsed.header?.separatorLine).to.equal(',')
+
+            const { csv, notes } = serializeTimeSeriesCsv({
+                header: parsed.header,
+                metadata: parsed.metadata,
+                data: parsed.data,
+                reconciliationStatus: TimeSeriesReconciliationStatus.SingleRequest,
+            })
+
+            expect(notes).to.deep.equal([])
+            expect(csv).to.equal(
+                [
+                    'User Start Date:,2009-01-01T05:00:00.000Z',
+                    'User End Date:,2009-01-05T23:59:59.999Z',
+                    'User Bounding Box:,"62, 5, 95, 40"',
+                    'Fill Value:,-9999.900390625',
+                    ',',
+                    'time,mean_GPM_3IMERGHH_07_precipitation',
+                    '2009-01-01T05:00:00.000Z,0.04347233',
+                    '',
+                ].join('\n')
+            )
+        })
     })
 
     describe('reconcileTimeSeriesHeader — GAS and Classic G4 dates & URL', () => {
