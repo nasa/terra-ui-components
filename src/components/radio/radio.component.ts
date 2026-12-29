@@ -104,7 +104,6 @@ export default class TerraRadio extends TerraElement implements TerraFormControl
     private handleClick() {
         if (!this.disabled) {
             this.checked = true
-            this.emit('terra-change')
         }
     }
 
