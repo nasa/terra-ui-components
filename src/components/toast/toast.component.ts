@@ -66,21 +66,6 @@ export default class TerraToast extends TerraElement {
      */
     @property({ type: String, reflect: true }) countdown?: 'rtl' | 'ltr'
 
-    firstUpdated() {
-        // Forward events from the alert to the toast
-        const alert = this.alert
-        if (alert) {
-            alert.addEventListener('terra-show', () => this.emit('terra-show'))
-            alert.addEventListener('terra-after-show', () =>
-                this.emit('terra-after-show')
-            )
-            alert.addEventListener('terra-hide', () => this.emit('terra-hide'))
-            alert.addEventListener('terra-after-hide', () =>
-                this.emit('terra-after-hide')
-            )
-        }
-    }
-
     /**
      * Displays the toast as a notification. This will move the toast out of its position in the DOM and, when
      * dismissed, it will be removed from the DOM completely. By storing a reference to the toast, you can reuse it by
