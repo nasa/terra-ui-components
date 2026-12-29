@@ -1,31 +1,36 @@
-import { property, query, state } from 'lit/decorators.js'
-import { html } from 'lit'
-import { watch } from '../../internal/watch.js'
-import componentStyles from '../../styles/component.styles.js'
-import TerraElement from '../../internal/terra-element.js'
-import styles from './plot-toolbar.styles.js'
 import type { CSSResultGroup } from 'lit'
-import type { DataType, MenuNames } from './plot-toolbar.types.js'
-import type { Variable } from '../browse-variables/browse-variables.types.js'
+import { html, nothing } from 'lit'
+import { property, query, state } from 'lit/decorators.js'
+import { cache } from 'lit/directives/cache.js'
 import * as Plotly from 'plotly.js-dist-min'
-import type TerraPlot from '../plot/plot.component.js'
-import type { Plot } from '../plot/plot.types.js'
 import { DB_NAME, getDataByKey, IndexedDbStores } from '../../internal/indexeddb.js'
-import type {
-    VariableDbEntry,
-    TimeSeriesMetadata,
-} from '../time-series/time-series.types.js'
+import TerraElement from '../../internal/terra-element.js'
+import { watch } from '../../internal/watch.js'
+import { AuthMixin } from '../../mixins/auth.mixin.js'
+import componentStyles from '../../styles/component.styles.js'
+import { downloadCsvFile, serializeCsv } from '../../utilities/csv.js'
+import { formatDate } from '../../utilities/date.js'
+import { downloadZipFile } from '../../utilities/zip.js'
+import type { Variable } from '../browse-variables/browse-variables.types.js'
 import TerraButton from '../button/button.component.js'
+import TerraDropdown from '../dropdown/dropdown.component.js'
 import TerraIcon from '../icon/icon.component.js'
 import TerraMap from '../map/map.component.js'
-import TerraDropdown from '../dropdown/dropdown.component.js'
-import { cache } from 'lit/directives/cache.js'
-import { AuthMixin } from '../../mixins/auth.mixin.js'
+import type TerraPlot from '../plot/plot.component.js'
+import type {
+    TimeSeriesExportSeries,
+    TimeSeriesMetadata,
+    VariableDbEntry,
+} from '../time-series/time-series.types.js'
+import {
+    buildTimeSeriesCsvFilename,
+    buildTimeSeriesExportFiles,
+} from '../time-series/time-series-csv.js'
 import { getTimeAveragedMapNotebook } from './notebooks/time-averaged-map-notebook.js'
 import { getTimeSeriesNotebook } from './notebooks/time-series-notebook.js'
-import { nothing } from 'lit'
 import { PlotToolbarController } from './plot-toolbar.controller.js'
-import { formatDate } from '../../utilities/date.js'
+import styles from './plot-toolbar.styles.js'
+import type { DataType, MenuNames } from './plot-toolbar.types.js'
 
 /**
  * @summary Short summary of the component's intended use.
@@ -55,6 +60,12 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     @property() variableEntryId: string
     @property() plot?: TerraPlot
     @property() timeSeriesData?: Partial<Plotly.Data>[] | Blob
+    /**
+     * Per-variable time-series export payloads (headers, filtered rows, and
+     * reconciliation provenance) used to generate CSV/ZIP downloads.
+     */
+    @property({ attribute: false })
+    timeSeriesExportData?: TimeSeriesExportSeries[]
     @property() location: string
     @property() startDate: string
     @property() endDate: string
@@ -196,8 +207,8 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                                       ${
                                           this.showLocation
                                               ? html`• ${this.#getLocationIcon()}
-                                            <terra-dropdown 
-                                                hover 
+                                            <terra-dropdown
+                                                hover
                                                 placement="bottom-start"
                                                 distance="10">
                                                 <span slot="trigger" class="location-text">
@@ -1001,7 +1012,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                           @click=${this.#downloadCSV}
                       >
                           <span class="sr-only">Download Plot Data as </span>
-                          CSV
+                          ${(this.timeSeriesExportData?.length ?? 0) > 1 ? `CSV (ZIP)` : 'CSV'}
                           <terra-icon
                               slot="prefix"
                               name="outline-document-chart-bar"
@@ -1061,7 +1072,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                         ></terra-icon>
                     </a>
                 </li>
-            </ul>                  
+            </ul>
         `
     }
 
@@ -1189,58 +1200,63 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
         })
     }
 
-    #downloadCSV(_event: Event) {
-        const plotData: Array<Plot> = []
+    /**
+     * Exports plotted time-series data as a direct `.csv` when only one file is
+     * produced, or bundles multiple files (multi-variable CSVs and/or `CSV_Notes.txt`)
+     * into a `.zip` archive. Falls back to serializing raw `timeSeriesData` traces
+     * when standalone consumers do not supply `timeSeriesExportData`.
+     */
+    async #downloadCSV(_event: Event) {
+        if (this.timeSeriesExportData !== undefined) {
+            const { files, zipFilename } = buildTimeSeriesExportFiles({
+                series: this.timeSeriesExportData,
+                location: this.location,
+                startDate: this.startDate,
+                endDate: this.endDate,
+            })
+
+            switch (files.length) {
+                case 0:
+                    break
+                case 1:
+                    downloadCsvFile(files[0].content as string, files[0].filename)
+                    break
+                default:
+                    await downloadZipFile(files, zipFilename)
+            }
+
+            return
+        }
 
         if (!Array.isArray(this.timeSeriesData)) {
             return
         }
 
-        // convert data object to plot object to resolve property references
-        this.timeSeriesData?.forEach((plot: any, index: number) => {
-            plotData[index] = plot as unknown as Plot
+        const rows: unknown[][] = []
+        for (const trace of this.timeSeriesData) {
+            const xValues = 'x' in trace ? trace.x : undefined
+            const yValues = 'y' in trace ? trace.y : undefined
+            if (!Array.isArray(xValues) || !Array.isArray(yValues)) {
+                continue
+            }
+
+            for (let i = 0; i < xValues.length; i++) {
+                rows.push([xValues[i], yValues[i]])
+            }
+        }
+
+        if (rows.length === 0) {
+            return
+        }
+
+        const csv = `${serializeCsv(['x', 'y'], rows)}\n`
+        const filename = buildTimeSeriesCsvFilename({
+            variableId: this.catalogVariable?.dataFieldId,
+            location: this.location,
+            startDate: this.startDate,
+            endDate: this.endDate,
         })
-
-        // Return x and y values for every data point in each plot line
-        const csvData = plotData.flatMap(trace => {
-            return trace.x.map((x: any, i: number) => {
-                return {
-                    x: x,
-                    y: trace.y[i],
-                }
-            })
-        })
-
-        // Create CSV format, make it a Blob file and generate a link to it.
-        const csv = this.#convertToCSV(csvData)
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.setAttribute('href', url)
-
-        // Create filename with variable, location, and date range
-        const variableName = this.catalogVariable?.dataFieldId || 'time-series-data'
-        const locationStr = this.location
-            ? `_${this.location.replace(/,/g, '_')}`
-            : ''
-        const dateRange =
-            this.startDate && this.endDate
-                ? `_${this.startDate.split('T')[0]}_to_${this.endDate.split('T')[0]}`
-                : ''
-
-        const filename = `${variableName}${locationStr}${dateRange}.csv`
-        link.setAttribute('download', filename)
-
-        link.style.visibility = 'hidden'
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-    }
-
-    #convertToCSV(data: any[]): string {
-        const header = Object.keys(data[0]).join(',') + '\n'
-        const rows = data.map(obj => Object.values(obj).join(',')).join('\n')
-        return header + rows
+        downloadCsvFile(csv, filename)
     }
 
     #downloadGeotiff() {
