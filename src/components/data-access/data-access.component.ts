@@ -424,14 +424,6 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
 
                 return boundsStr
             }
-
-            // Fallback: show bounds if available
-            if (
-                this.searchParams.location.type === MapEventType.BBOX &&
-                this.searchParams.location.bounds
-            ) {
-                return this.searchParams.location.bounds.toBBoxString()
-            }
         } catch (error) {
             // If formatting fails, return default
             console.warn('Error formatting spatial selection:', error)
@@ -443,13 +435,26 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
     // Date picker is now handled by dropdown component
 
     #clearDateRange() {
-        this.searchParams.startDate = ''
-        this.searchParams.endDate = ''
+        this.searchParams = {
+            ...this.searchParams,
+            startDate: '',
+            endDate: '',
+        }
         this.#gridApi?.purgeInfiniteCache()
     }
 
+    #clearSpatialFilter() {
+        this.spatialPickerRef.value?.clear()
+        if (this.searchParams.location) {
+            this.#updateLocation(null)
+        }
+    }
+
     #updateLocation(location: MapEventDetail | null) {
-        this.searchParams.location = location
+        this.searchParams = {
+            ...this.searchParams,
+            location,
+        }
         this.#gridApi?.purgeInfiniteCache()
     }
 
@@ -770,7 +775,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                               class="clear-badge"
                                               @click=${(e: Event) => {
                                                   e.stopPropagation()
-                                                  this.#updateLocation(null)
+                                                  this.#clearSpatialFilter()
                                               }}
                                               aria-label="Clear spatial filter"
                                           >
