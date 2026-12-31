@@ -43,14 +43,12 @@ export default css`
         align-items: center;
         justify-content: space-between;
         margin-bottom: 1rem;
-        /* padding-bottom: 15px; */
-        /* border-bottom: 1px solid var(--terra-border-neutral-default, #e9ecef); */
     }
 
     .header h1 {
         font-size: 1.2rem;
         font-weight: 600;
-        color: var(--terra-text-on-default, #555555) !important;
+        color: var(--terra-text-on-default, #555555);
         display: flex;
         align-items: flex-start;
         gap: 8px;
@@ -58,9 +56,9 @@ export default css`
 
     .header-rule {
         height: 1px;
-        border-width:0;
-        color:#dddddd;
-        background-color:#dddddd;
+        border-width: 0;
+        color: var(--terra-border-neutral-default, #dddddd);
+        background-color: var(--terra-border-neutral-default, #dddddd);
         margin-bottom: 1rem;
     }
 
@@ -76,7 +74,7 @@ export default css`
     }
 
     .minimize-btn:hover {
-        background-color: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        background-color: var(--terra-color-bg-surface-interactive-hover, #f8f9fa);
     }
 
     .size-info {
@@ -93,7 +91,7 @@ export default css`
     }
 
     .size-info.neutral {
-        background: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         border: 1px solid var(--terra-border-neutral-default, #b9b9bb);
         color: var(--terra-text-on-default, #666);
     }
@@ -163,7 +161,7 @@ export default css`
     }
 
     .reset-btn {
-        background: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        background: var(--terra-color-bg-surface-interactive-default, #f8f9fa);
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         padding: 6px 12px;
         border-radius: 4px;
@@ -174,8 +172,8 @@ export default css`
     }
 
     .reset-btn:hover {
-        background: var(--terra-color-bg-neutral, #e9ecef);
-        border-color: var(--terra-border-neutral-hover, #adb5bd);
+        background: var(--terra-color-bg-surface-interactive-hover, #e9ecef);
+        border-color: var(--terra-border-neutral-strong, #adb5bd);
     }
 
     .footer {
@@ -202,13 +200,13 @@ export default css`
     }
 
     .btn-secondary {
-        background: var(--terra-color-bg-neutral-subtle, #f8f9fa);
+        background: var(--terra-color-bg-surface-interactive-default, #f8f9fa);
         color: var(--terra-text-secondary, #666);
         border-color: var(--terra-border-neutral-default, #dee2e6);
     }
 
     .btn-secondary:hover {
-        background: var(--terra-color-bg-neutral, #e9ecef);
+        background: var(--terra-color-bg-surface-interactive-hover, #e9ecef);
     }
 
     .btn-primary {
@@ -217,7 +215,7 @@ export default css`
     }
 
     .btn-primary:hover {
-        background: var(--terra-color-nasa-blue-hover, #0056b3);
+        background: var(--terra-color-action-primary-hover, #0056b3);
     }
 
     .btn-success {
@@ -288,7 +286,7 @@ export default css`
     .progress-bar {
         width: 100%;
         height: 8px;
-        background-color: var(--terra-color-bg-neutral, #e9ecef);
+        background-color: var(--terra-color-bg-surface-neutral-secondary, #e9ecef);
         border-radius: 4px;
         overflow: hidden;
         margin-bottom: 10px;
@@ -323,12 +321,12 @@ export default css`
     .tab.active {
         color: var(--terra-color-nasa-blue, #0066cc);
         border-bottom-color: var(--terra-color-nasa-blue, #0066cc);
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
     }
 
     .tab:hover:not(.active) {
         color: var(--terra-text-tertiary, #495057);
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
     }
 
     .tab-content {
@@ -346,7 +344,7 @@ export default css`
         overflow-y: auto;
         overflow-x: hidden;
         overscroll-behavior: contain;
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         padding: 10px;
@@ -420,7 +418,7 @@ export default css`
     }
 
     .documentation-links {
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         padding: 15px;
@@ -429,7 +427,7 @@ export default css`
 
     .job-id {
         font-family: 'Courier New', monospace;
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         padding: 2px 6px;
         border-radius: 3px;
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
@@ -472,7 +470,7 @@ export default css`
     }
 
     .minimize-btn:hover {
-        background-color: var(--terra-color-bg-neutral, #f8f9fa);
+        background-color: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
     }
 
     .section {
@@ -510,7 +508,7 @@ export default css`
     }
 
     .accordion-value {
-        color: var(--terra-text-success, #28a745);
+        color: var(--terra-color-action-success-default, #28a745);
         font-weight: 500;
         display: flex;
         align-items: center;
@@ -518,7 +516,7 @@ export default css`
     }
 
     .accordion-value.error {
-        color: var(--terra-text-error, #dc3545);
+        color: var(--terra-color-action-error-default, #dc3545);
     }
 
     .accordion-value::before {
@@ -551,7 +549,7 @@ export default css`
     }
 
     .reset-btn {
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         padding: 6px 12px;
         border-radius: 4px;
@@ -562,8 +560,8 @@ export default css`
     }
 
     .reset-btn:hover {
-        background: var(--terra-color-bg-neutral-hover, #e9ecef);
-        border-color: var(--terra-border-neutral-hover, #adb5bd);
+        background: var(--terra-color-bg-surface-interactive-hover, #e9ecef);
+        border-color: var(--terra-border-neutral-strong, #adb5bd);
     }
 
     .footer {
@@ -621,7 +619,7 @@ export default css`
     }
 
     .show-collection-search-icon {
-        color: var(--terra-text-default, #666);
+        color: var(--terra-text-secondary, #666);
         width: 22px;
         height: 22px;
         margin-left: 0.5em;
@@ -629,7 +627,7 @@ export default css`
     }
 
     .hide-collection-search-icon {
-        color: var(--terra-text-default, #666);
+        color: var(--terra-text-secondary, #666);
         width: 22px;
         height: 22px;
     }
@@ -637,7 +635,7 @@ export default css`
     .icon-scissors {
         width: 16px;
         height: 16px;
-        color: var(--terra-text-success, #28a745);
+        color: var(--terra-color-action-success-default, #28a745);
     }
 
     /* Collection Search Styles */
@@ -662,12 +660,12 @@ export default css`
     .search-tab-mini.active {
         color: var(--terra-text-primary, #0066cc);
         border-bottom-color: var(--terra-border-action-primary-default, #0066cc);
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
     }
 
     .search-tab-mini:hover:not(.active) {
         color: var(--terra-text-secondary, #495057);
-        background: var(--terra-color-bg-neutral-hover, #f8f9fa);
+        background: var(--terra-color-bg-surface-interactive-hover, #f8f9fa);
     }
 
     .search-container-mini {
@@ -709,8 +707,6 @@ export default css`
     }
 
     .search-results-section {
-        /* border-top: 1px solid var(--terra-border-neutral-default, #b9b9bb);
-        padding-top: 15px;*/
         margin-top: 0.5em;
     }
 
@@ -733,7 +729,7 @@ export default css`
 
     .result-item-mini {
         padding: 12px;
-        border: 1px solid var(--terra-border-bg-neutral-default, #dee2e6); 
+        border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 4px;
         margin-bottom: 8px;
         background: white;
@@ -748,7 +744,7 @@ export default css`
 
     .result-item-mini.selected {
         border-color: var(--terra-border-action-primary-default, #0066cc);
-        background: var(--terra-color-bg-action-primary-default, #f0f8ff);
+        background: var(--terra-color-bg-surface-brand-tertiary, #f0f8ff);
     }
 
     .result-title-mini {
@@ -762,7 +758,7 @@ export default css`
         font-size: 0.875rem;
         color: var(--terra-text-primary, #666);
         font-family: 'Courier New', monospace;
-        background: var(--terra-color-bg-neutral, #f8f9fa);
+        background: var(--terra-color-bg-surface-neutral-secondary, #f8f9fa);
         padding: 0.15rem 0.5rem;
         border-radius: 2px;
         display: inline-block;
@@ -789,7 +785,7 @@ export default css`
     }
 
     .tag-mini {
-        background: var(--terra-color-bg-action-primary-default, #e3f2fd);
+        background: var(--terra-color-bg-surface-brand-tertiary, #e3f2fd);
         color: var(--terra-text-primary, #1976d2);
         padding: 1px 6px;
         border-radius: 8px;
@@ -833,7 +829,7 @@ export default css`
         align-items: center;
         gap: 8px;
         padding: 10px 16px;
-        background: var(--terra-color-bg-action-primary-default, #0066cc);
+        background: var(--terra-color-action-primary-default, #0066cc);
         color: var(--terra-text-on-action-primary, white);
         border: none;
         border-radius: 6px;
@@ -844,7 +840,7 @@ export default css`
     }
 
     .download-btn:hover {
-        background: var(--terra-color-bg-action-primary-hover, #0056b3);
+        background: var(--terra-color-action-primary-hover, #0056b3);
     }
 
     .download-icon-small {
@@ -863,7 +859,7 @@ export default css`
         top: 100%;
         left: 0;
         right: 0;
-        background: var(--terra-color-bg-neutral, #ffffff);
+        background: var(--terra-color-bg-surface-neutral-primary, #ffffff);
         border: 1px solid var(--terra-border-neutral-default, #dee2e6);
         border-radius: 6px;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -902,7 +898,7 @@ export default css`
     }
 
     .download-option:hover {
-        background: var(--terra-color-bg-neutral-hover, #f8f9fa);
+        background: var(--terra-color-bg-surface-interactive-hover, #f8f9fa);
     }
 
     .download-option:first-child {
