@@ -274,6 +274,16 @@ export default class TerraSpatialPicker extends TerraElement {
      */
     private _validateAndCommit(raw: string) {
         if (!raw.trim()) {
+            // A polygon or circle has no text form, so the coordinate input is empty
+            // from the moment one is drawn. Blur commits whatever the input holds and
+            // fires whether or not the user typed, so without this guard simply
+            // focusing the box and leaving it would discard the shape. Clearing on
+            // purpose is unaffected: clear() and a clear reported by the map both go
+            // straight to _clearValue.
+            if (this.hasMapOnlyShape && !this.mapValue && !this.initialValue) {
+                return
+            }
+
             this._clearValue()
             return
         }
