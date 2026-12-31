@@ -57,4 +57,21 @@ describe('<terra-spatial-picker>', () => {
             expect(changes).to.deep.equal([draw, { cause: 'clear' }])
         })
     }
+
+    it('renders the input map icon by default and hides it when hide-input-icon is set', async () => {
+        const defaultPicker = await fixture<
+            HTMLElementTagNameMap['terra-spatial-picker']
+        >(html`<terra-spatial-picker inline></terra-spatial-picker>`)
+
+        expect(defaultPicker.shadowRoot?.querySelector('.spatial-picker__input_icon'))
+            .to.exist
+
+        const hiddenIconPicker = await fixture<
+            HTMLElementTagNameMap['terra-spatial-picker']
+        >(html`<terra-spatial-picker inline hide-input-icon></terra-spatial-picker>`)
+
+        expect(
+            hiddenIconPicker.shadowRoot?.querySelector('.spatial-picker__input_icon')
+        ).to.not.exist
+    })
 })

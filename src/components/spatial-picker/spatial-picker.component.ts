@@ -72,6 +72,7 @@ export default class TerraSpatialPicker extends TerraElement {
     })
     hideLabel: boolean = false
 
+    /** Hides the map icon inside the text input. */
     @property({
         attribute: 'hide-input-icon',
         type: Boolean,
@@ -420,7 +421,6 @@ export default class TerraSpatialPicker extends TerraElement {
             slot=${slot ?? nothing}
             .label=${this.label}
             .hideLabel=${this.hideLabel}
-            .hideInputIcon=${this.hideInputIcon}
             .value=${SpatialPickerService.serialize(this.initialValue)}
             placeholder=${SpatialPickerService.defaultConstraints(this._allowedTypes)}
             aria-controls="map"
