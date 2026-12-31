@@ -25,7 +25,20 @@
         return null
     }
 
+    function isClassicJsScript(type) {
+        const normalized = (type || '').trim().toLowerCase()
+        return (
+            normalized === '' ||
+            normalized === 'text/javascript' ||
+            normalized === 'application/javascript'
+        )
+    }
+
     function runScript(script) {
+        if (script.type !== 'module' && !isClassicJsScript(script.type)) {
+            return
+        }
+
         const newScript = document.createElement('script')
 
         if (script.type === 'module') {
