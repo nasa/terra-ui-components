@@ -30,7 +30,7 @@ export function escapeCsvCell(value: unknown): string {
  * Joins one row's escaped cells with `,` without allocating an intermediate
  * mapped array, avoiding per-row GC churn on large exports.
  */
-function serializeCsvRow(row: unknown[]): string {
+function serializeCsvRow(row: readonly unknown[]): string {
     const length = row.length
     if (length === 0) {
         return ''
@@ -48,7 +48,10 @@ function serializeCsvRow(row: unknown[]): string {
  * Serializes column headers and rows into an LF-delimited RFC 4180 CSV string
  * with no trailing newline. Returns `''` when `headers` is empty.
  */
-export function serializeCsv(headers: string[], rows: unknown[][]): string {
+export function serializeCsv(
+    headers: readonly string[],
+    rows: readonly (readonly unknown[])[]
+): string {
     if (headers.length === 0) {
         return ''
     }

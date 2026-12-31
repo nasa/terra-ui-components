@@ -2,7 +2,6 @@ import type { CSSResultGroup } from 'lit'
 import { html, nothing } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
 import { cache } from 'lit/directives/cache.js'
-import * as Plotly from 'plotly.js-dist-min'
 import { DB_NAME, getDataByKey, IndexedDbStores } from '../../internal/indexeddb.js'
 import TerraElement from '../../internal/terra-element.js'
 import { watch } from '../../internal/watch.js'
@@ -17,6 +16,7 @@ import TerraDropdown from '../dropdown/dropdown.component.js'
 import TerraIcon from '../icon/icon.component.js'
 import TerraMap from '../map/map.component.js'
 import type TerraPlot from '../plot/plot.component.js'
+import type { PlotTrace } from '../plot/plot.types.js'
 import type {
     TimeSeriesExportSeries,
     TimeSeriesMetadata,
@@ -59,7 +59,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     @property() catalogVariable: Variable
     @property() variableEntryId: string
     @property() plot?: TerraPlot
-    @property() timeSeriesData?: Partial<Plotly.Data>[] | Blob
+    @property() timeSeriesData?: PlotTrace[] | Blob
     /**
      * Per-variable time-series export payloads (headers, filtered rows, and
      * reconciliation provenance) used to generate CSV/ZIP downloads.
@@ -967,7 +967,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                 this.dataType === 'geotiff'
                     ? html`
                       <p>
-                          This plot can be downloaded as a
+                          Download as a
                           <abbr title="Geotiff">GeoTIFF</abbr>, a
                           <abbr title="Portable Network Graphic">PNG</abbr>, or a
                           <abbr title="Joint Photographic Experts Group">JPG</abbr>
@@ -976,7 +976,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
                   `
                     : html`
                       <p>
-                          This plot can be downloaded as a
+                          Download as a
                           <abbr title="Portable Network Graphic">PNG</abbr> or
                           <abbr title="Joint Photographic Experts Group">JPG</abbr>
                           image, or as
@@ -1183,7 +1183,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     }
 
     #downloadPNG(_event: Event) {
-        Plotly.downloadImage(this.plot!.base, {
+        void this.plot?.downloadImage({
             filename: this.catalogVariable!.dataFieldId,
             format: 'png',
             width: 1920,
@@ -1192,7 +1192,7 @@ export default class TerraPlotToolbar extends AuthMixin(TerraElement) {
     }
 
     #downloadJPG(_event: Event) {
-        Plotly.downloadImage(this.plot!.base, {
+        void this.plot?.downloadImage({
             filename: this.catalogVariable!.dataFieldId,
             format: 'jpeg',
             width: 1920,

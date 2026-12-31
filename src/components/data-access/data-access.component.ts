@@ -158,14 +158,12 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
         return this.#collectionController.isSubDaily
     }
 
-    get granuleMinDate(): Date | null {
-        const minDateStr = this.#collectionController.sampling?.data?.minDate
-        return minDateStr ? new Date(minDateStr) : null
+    get granuleMinDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.minDate
     }
 
-    get granuleMaxDate(): Date | null {
-        const maxDateStr = this.#collectionController.sampling?.data?.maxDate
-        return maxDateStr ? new Date(maxDateStr) : null
+    get granuleMaxDate(): string | undefined {
+        return this.#collectionController.sampling?.data?.maxDate
     }
 
     get spatialConstraints(): string {
@@ -648,7 +646,12 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
         return html`
             <div class="filters-compact">
                 <div class="search-row">
-                    <div class="search-icon" aria-hidden="true">🔍</div>
+                    <terra-icon
+                        class="search-icon"
+                        name="solid-magnifying-glass"
+                        library="heroicons"
+                        aria-hidden="true"
+                    ></terra-icon>
                     <input
                         type="text"
                         class="search-input"
@@ -783,6 +786,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                             <terra-spatial-picker
                                 ${ref(this.spatialPickerRef)}
                                 hide-label
+                                hide-input-icon
                                 inline
                                 no-world-wrap
                                 .spatialConstraints=${this.spatialConstraints}
@@ -921,32 +925,6 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Python Script
                                   </terra-menu-item>
-                                  <terra-menu-item value="earthdata-download">
-                                      <svg
-                                          slot="prefix"
-                                          viewBox="0 0 64 64"
-                                          fill="none"
-                                          width="16"
-                                          height="16"
-                                          style="width: 16px; height: 16px;"
-                                      >
-                                          <circle
-                                              cx="32"
-                                              cy="32"
-                                              r="28"
-                                              fill="currentColor"
-                                          />
-                                          <path
-                                              d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                              stroke="#fff"
-                                              stroke-width="4"
-                                              stroke-linecap="round"
-                                              stroke-linejoin="round"
-                                              fill="none"
-                                          />
-                                      </svg>
-                                      Earthdata Download
-                                  </terra-menu-item>
                               </terra-menu>
                           </terra-dropdown>
                       </div>
@@ -974,32 +952,6 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                           ></path>
                                       </svg>
                                       Python Script
-                                  </terra-menu-item>
-                                  <terra-menu-item value="earthdata-download">
-                                      <svg
-                                          slot="prefix"
-                                          viewBox="0 0 64 64"
-                                          fill="none"
-                                          width="16"
-                                          height="16"
-                                          style="width: 16px; height: 16px;"
-                                      >
-                                          <circle
-                                              cx="32"
-                                              cy="32"
-                                              r="28"
-                                              fill="currentColor"
-                                          />
-                                          <path
-                                              d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                              stroke="#fff"
-                                              stroke-width="4"
-                                              stroke-linecap="round"
-                                              stroke-linejoin="round"
-                                              fill="none"
-                                          />
-                                      </svg>
-                                      Earthdata Download
                                   </terra-menu-item>
                               </terra-menu>
                           </terra-dropdown>

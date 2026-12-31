@@ -1,9 +1,6 @@
-export type TerraPlotRelayoutEvent = CustomEvent<{
-    xAxisMin?: number
-    xAxisMax?: number
-    yAxisMin?: number
-    yAxisMax?: number
-}>
+import type { TerraPlotRelayoutDetail } from '../components/plot/plot.types.js'
+
+export type TerraPlotRelayoutEvent = CustomEvent<TerraPlotRelayoutDetail>
 
 declare global {
     interface GlobalEventHandlersEventMap {
