@@ -37,6 +37,12 @@ const HARMONY_LINK_PROXY_URL =
 const HARMONY_STATUS_WAIT_INTERVAL_MS = 300
 const MAX_CONCEPT_ID_WAIT_MS = 10000
 const MAX_GAP_FILL_PASSES = 4
+// Matches Cloud Giovanni / Harmony GAS timestamps that omit an explicit timezone
+// suffix (`YYYY-MM-DD HH:mm`, `YYYY-MM-DDTHH:mm:ss`, `YYYY-MM-DDTHH:mm:ss.nnnnnnnnn`).
+// Upstream columns are UTC, whereas `new Date(...)` interprets timezone-less
+// date-time strings in the browser's local timezone.
+const NAIVE_UTC_TIMESTAMP =
+    /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?$/
 
 export const plotlyDefaultData: Partial<PlotData> = {
     // holds the default Plotly configuration options.
@@ -753,15 +759,25 @@ export class TimeSeriesController {
     }
 
     /**
-     * Normalizes timestamp format to be consistent between point-based and area-averaged data
-     * Point-based data format: "2013-11-28 23:30"
-     * Area-averaged data format: "2009-01-01T00:30:00.000000000"
-     * This function converts both formats to ISO 8601 format while preserving full time resolution
+     * Normalizes timestamp format to UTC ISO-8601 across point-based and area-averaged data.
+     * Point-based format: `"2019-01-01 06:00"` (UTC, no suffix)
+     * Area-averaged format: `"2009-01-01T00:30:00"` or `"2009-01-01T00:30:00.000000000"` (UTC, no suffix)
+     * Timezone-less strings are parsed explicitly as UTC rather than letting `new Date()`
+     * shift them by the browser's local UTC offset.
      */
     #normalizeTimestamp(timestamp: string): string {
         try {
-            // Parse the timestamp
-            const date = new Date(timestamp)
+            const trimmed = timestamp.trim()
+            const naiveMatch = NAIVE_UTC_TIMESTAMP.exec(trimmed)
+            const parseInput = naiveMatch
+                ? `${naiveMatch[1]}T${naiveMatch[2]}:${naiveMatch[3] ?? '00'}${
+                      naiveMatch[4]
+                          ? `.${naiveMatch[4].slice(0, 3).padEnd(3, '0')}`
+                          : ''
+                  }Z`
+                : trimmed
+
+            const date = new Date(parseInput)
 
             // Check if the date is valid
             if (Number.isNaN(date.getTime())) {

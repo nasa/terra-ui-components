@@ -196,6 +196,37 @@ describe('TimeSeriesController', () => {
             })
         })
 
+        it('treats timezone-less Cloud Giovanni and Harmony GAS timestamps as UTC without local-offset shift', async () => {
+            const pointCsv = makePointCsv({
+                unit: 'mm/hr',
+                rows: [
+                    ['2019-01-01 06:00', '0.07'],
+                    ['2019-01-01T06:30:00', '0.02'],
+                    ['2019-01-01T07:00:00.000000000', '0.15'],
+                    ['2019-01-01T09:30:00+02:00', '0.25'],
+                ],
+            })
+            stubHarmonyAndFetch([pointCsv])
+            const host = makeHost({
+                startDate: '2019-01-01T06:00:00Z',
+                endDate: '2019-01-01T08:00:00Z',
+                location: '33.9375,-86.9375',
+            })
+            const controller = new TimeSeriesController(host)
+
+            await controller.task.run()
+
+            expect(controller.lastSeriesResults).to.have.length(1)
+            expect(
+                controller.lastSeriesResults?.[0].data.map(row => row.timestamp)
+            ).to.deep.equal([
+                '2019-01-01T06:00:00.000Z',
+                '2019-01-01T06:30:00.000Z',
+                '2019-01-01T07:00:00.000Z',
+                '2019-01-01T07:30:00.000Z',
+            ])
+        })
+
         it('merges headers across stitched chunks and omits conflicting invariant fields', async () => {
             const warnStub = sinon.stub(console, 'warn')
             const chunk1 = makePointCsv({
