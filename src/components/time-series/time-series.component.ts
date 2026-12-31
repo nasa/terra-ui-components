@@ -398,10 +398,10 @@ export default class TerraTimeSeries extends AuthMixin(
                               ></terra-icon>
                               You've exceeded your request quota. Please
                               <a
-                                  href="https://disc.gsfc.nasa.gov/information/documents?title=Contact%20Us"
-                                  >contact the help desk</a
+                                  href="https://www.earthdata.nasa.gov/contact"
+                                  >contact our support team</a
                               >
-                              for further assistance.
+                              for help.
                           </terra-alert>
                       `
                         : ''
