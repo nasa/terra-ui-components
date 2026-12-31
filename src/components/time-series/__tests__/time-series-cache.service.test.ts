@@ -1,6 +1,11 @@
 import { expect } from '@open-wc/testing'
+import { deleteDataByKey, IndexedDbStores } from '../../../internal/indexeddb.js'
+import {
+    type TimeSeriesCsvHeader,
+    TimeSeriesReconciliationStatus,
+    type VariableDbEntry,
+} from '../time-series.types.js'
 import TimeSeriesCacheService from '../time-series-cache.service.js'
-import type { VariableDbEntry } from '../time-series.types.js'
 
 const toEntry = (overrides: Record<string, unknown>): VariableDbEntry =>
     ({
@@ -144,5 +149,91 @@ describe('TimeSeriesCacheService', () => {
         const entry = toEntry({ cachedAt: undefined })
 
         expect(service.isCacheValid(entry)).to.equal(false)
+    })
+
+    describe('CSV header persistence and passthrough', () => {
+        const testKey = 'test_header_persistence_1.00,%202.00_prod'
+
+        afterEach(async () => {
+            await deleteDataByKey(IndexedDbStores.TIME_SERIES, testKey)
+        })
+
+        it('persists optional header and reconciliationStatus via storeConsolidatedData', async () => {
+            const header: TimeSeriesCsvHeader = {
+                entries: [
+                    { key: 'prod_name', rawValue: 'GPM_3IMERGHH.07' },
+                    { key: 'undef', rawValue: '-9999.9' },
+                ],
+                hasBlankLineBeforeData: true,
+                dataHeaders: ['Timestamp (UTC)', 'Data'],
+                omittedKeys: ['unit'],
+                omittedConflicts: [{ key: 'unit', values: ['mm/hr', 'm/s'] }],
+            }
+
+            await service.storeConsolidatedData({
+                cacheKey: testKey,
+                variableEntryId: 'GPM_3IMERGHH_07_precipitation',
+                environment: 'prod',
+                metadata: { prod_name: 'GPM_3IMERGHH.07', undef: '-9999.9' },
+                header,
+                reconciliationStatus: TimeSeriesReconciliationStatus.StitchedChunks,
+                data: [
+                    { timestamp: '2024-01-01T00:00:00.000Z', value: '1.0' },
+                    { timestamp: '2024-01-02T00:00:00.000Z', value: '2.0' },
+                ],
+            })
+
+            const stored = await service.getValidCacheEntry(testKey)
+            expect(stored).to.exist
+            expect(stored?.header).to.deep.equal(header)
+            expect(stored?.reconciliationStatus).to.equal(
+                TimeSeriesReconciliationStatus.StitchedChunks
+            )
+        })
+
+        it('preserves header and reconciliationStatus when slicing rows with getDataInRange', () => {
+            const header: TimeSeriesCsvHeader = {
+                entries: [{ key: 'prod_name', rawValue: 'Product' }],
+                hasBlankLineBeforeData: true,
+                dataHeaders: ['Timestamp (UTC)', 'Data'],
+            }
+
+            const sliced = service.getDataInRange(
+                {
+                    metadata: toEntry({}).metadata,
+                    header,
+                    reconciliationStatus:
+                        TimeSeriesReconciliationStatus.SingleRequest,
+                    data: [
+                        { timestamp: '2024-01-01T00:00:00.000Z', value: '1' },
+                        { timestamp: '2024-01-05T00:00:00.000Z', value: '2' },
+                        { timestamp: '2024-01-11T00:00:00.000Z', value: '3' },
+                    ],
+                },
+                new Date('2024-01-01T00:00:00.000Z'),
+                new Date('2024-01-06T00:00:00.000Z')
+            )
+
+            expect(sliced.data.map(row => row.value)).to.deep.equal(['1', '2'])
+            expect(sliced.header).to.deep.equal(header)
+            expect(sliced.reconciliationStatus).to.equal(
+                TimeSeriesReconciliationStatus.SingleRequest
+            )
+        })
+
+        it('remains backward compatible with legacy entries lacking header and reconciliationStatus', async () => {
+            await service.storeConsolidatedData({
+                cacheKey: testKey,
+                variableEntryId: 'legacy_var',
+                metadata: { prod_name: 'LegacyProduct' },
+                data: [{ timestamp: '2024-01-01T00:00:00.000Z', value: '5' }],
+            })
+
+            const stored = await service.getValidCacheEntry(testKey)
+            expect(stored).to.exist
+            expect(stored?.header).to.be.undefined
+            expect(stored?.reconciliationStatus).to.be.undefined
+            expect(stored?.metadata.prod_name).to.equal('LegacyProduct')
+        })
     })
 })
