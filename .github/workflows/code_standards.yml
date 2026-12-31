@@ -23,8 +23,18 @@ jobs:
                   node-version: 24
                   cache: 'npm'
 
+            # Skip lifecycle scripts in CI so `@vvago/vale`'s unauthenticated
+            # postinstall download doesn't hit GitHub's anonymous 403 rate limit
+            # (and to avoid running `prepare` / `playwright install` twice).
+            # If a future dependency requires a postinstall step, add
+            # `npm rebuild <pkg>` below.
             - name: Install Dependencies
-              run: npm ci
+              run: npm ci --ignore-scripts
+
+            - name: Install Vale Binary
+              uses: ./.github/actions/install-vale
+              with:
+                  github-token: ${{ secrets.GITHUB_TOKEN }}
 
             - name: Install Playwright Browsers and Dependencies
               run: npx playwright install --with-deps

@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Terra UI Components! We welcome c
 Before you begin, please familiarize yourself with:
 
 - [Installation Guide](/getting-started/installation) - How to set up Terra UI locally
-- [Horizon Design System](https://website.nasa.gov/hds/) - NASA's design system guidelines
+- [Horizon Design System](https://website.nasa.gov/hds/) (HDS) - NASA's design system guidelines
 - [Component Documentation](/components/avatar) - Examples of existing components
 
 ## Governance
@@ -25,7 +25,7 @@ The NASA GES DISC team maintains Terra UI Components and has final decision-maki
 - Breaking changes and major version updates
 - Overall project direction and priorities
 
-We review all pull requests and provide feedback to help ensure contributions align with project goals and quality standards. Don't let this daunt you from submitting a PR — we're a friendly group and are happy to discuss any changes. When in doubt, feel free to open an issue to discuss your ideas before implementing them.
+We review pull requests for approved issues and provide feedback to help ensure contributions align with project goals and quality standards. Don't let this daunt you from contributing — we're a friendly group and are happy to discuss any changes. Open an issue to discuss your ideas before implementing them.
 
 ## GitHub Issues
 
@@ -52,15 +52,16 @@ We use GitHub Issues to track bugs, feature requests, and discussions. Before op
 
 We welcome pull requests!
 
-### Before opening a pull request
+### Before Opening a Pull Request
 
-Terra UI is a curated component library. To keep review load manageable and ensure changes align with the Horizon Design System, we require the following:
+Terra UI is a curated component library. To keep review load manageable and ensure changes align with the Horizon Design System, follow this process before opening any pull request:
 
-- Open an issue first for anything beyond a trivial bug fix or typo. This includes new components, new design tokens, API changes, new properties or events on existing components, and refactors. A maintainer will respond to confirm whether the work is in scope before you invest time in a PR.
-- Wait for maintainer acknowledgment on the issue before opening a PR. PRs that introduce new components, tokens, or APIs without a prior approved issue will be closed without review.
-- One change per PR. Batched cosmetic changes, mass typo fixes across unrelated files, or PRs combining unrelated work will be closed.
+1. **Search existing issues.** Check [GitHub Issues](https://github.com/nasa/terra-ui-components/issues) first to avoid creating a duplicate. If an issue already exists, join the discussion there.
+2. **Open an issue for any change.** Every PR requires an issue first — including small or one-line bug fixes, documentation edits, new components, design tokens, API changes, new properties or events, and refactors. Follow our [GitHub Issues](#github-issues) guidelines so maintainers have enough context.
+3. **Wait for maintainer acknowledgment.** A maintainer will confirm whether the work is in scope before you invest time in a PR. Once approved, link the issue in your PR description — we close PRs that lack a prior approved issue without review.
+4. **Keep one change per PR.** We close PRs that batch cosmetic changes, make mass typo fixes across unrelated files, or combine unrelated work.
 
-### Here's how to get started:
+### Here's How to Get Started
 
 1. **Fork the repository** and clone it locally
 2. **Create a feature branch** from `main`:
@@ -70,15 +71,15 @@ Terra UI is a curated component library. To keep review load manageable and ensu
 3. **Make your changes** following our [Best Practices](#best-practices)
 4. **Test your changes** thoroughly
 5. **Update documentation** if needed
-6. **Submit a pull request** with a clear description of your changes
+6. **Submit a pull request** linking the approved issue, with a clear description of your changes
 
 ### Pull Request Guidelines
 
 - Keep PRs focused on a single feature or fix
-- Include tests for new features
+- Include tests for new features and bug fixes
 - Update documentation for API changes
 - Ensure all tests pass (`npm run test`)
-- Follow our code formatting standards (`npm run format`)
+- Follow our code formatting and linting standards (`npm run format` and `npm run lint`)
 
 ## Creating a New Component
 
@@ -102,7 +103,7 @@ After running the generator, you'll need to:
 2. Add styles using design tokens in the `.styles.ts` file
 3. Write tests in `__tests__/*.component.test.ts` (plus additional `__tests__/*.<type>.test.ts` suites for controllers, services, etc., as needed)
 4. Update the documentation page in `docs/pages/components/`
-5. Add design tokens to `src/themes/horizon.css` if needed
+5. Add design tokens to `src/themes/horizon.scss` if needed
 
 ### Component Requirements
 
@@ -110,14 +111,14 @@ All new components must:
 
 - **Be accessible**: Follow WCAG guidelines, support keyboard navigation, and work with screen readers
 - **Follow Horizon Design System**: Match HDS design patterns and guidelines
-- **Use CSS custom properties**: Use design tokens from `horizon.css` instead of hardcoded values
+- **Use CSS custom properties**: Use design tokens from `horizon.scss` instead of hardcoded values
 - **Support dark mode**: Ensure components work in both light and dark themes
 - **Include proper documentation**: JSDoc comments for all public APIs
 - **Have tests**: Include unit tests covering the component's functionality
 
 ## Python Widgets
 
-Python widgets enable Terra UI components to work in Jupyter Notebooks. Widgets only need to be created when a component needs to be supported in Jupyter Notebooks.
+Python widgets enable Terra UI components to work in Jupyter Notebooks. Create a widget only when a component needs Jupyter Notebook support.
 
 ### Creating a Widget
 
@@ -155,7 +156,7 @@ npm run test:watch
 
 Follow the on-screen instructions to work with the test runner. Tests will automatically re-run as you make changes.
 
-To run all tests only once:
+To run all tests once:
 
 ```bash
 npm run test
@@ -222,7 +223,7 @@ All components must be accessible:
 - Test with screen readers
 - Support focus management for interactive components
 
-Refer to the [WAI-ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/) for guidance.
+Refer to the [ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/) for guidance.
 
 ### Code Formatting and Linting
 
@@ -267,7 +268,7 @@ npm run format:check
 
 Components use Shadow DOM for style encapsulation. Follow these conventions:
 
-- Use BEM-like naming: `component-name__element-name--modifier`
+- Use Block Element Modifier (BEM)-like naming: `component-name__element-name--modifier`
 - Prefix classes with the component name to avoid collisions
 - Use CSS custom properties for values that should be customizable
 - Target internal elements using CSS parts (`::part()`) when exposing customization points
@@ -309,17 +310,17 @@ Document all custom events in the component's JSDoc:
 
 ### CSS Custom Properties
 
-Always use design tokens from `horizon.css` instead of hardcoded values:
+Always use design tokens from `horizon.scss` instead of hardcoded values:
 
-```typescript
-// ✅ Good - uses design tokens
+```css
+/* ✅ Good - uses design tokens */
 .my-component {
     color: var(--terra-color-carbon-80);
     padding: var(--terra-spacing-medium);
     border-radius: var(--terra-border-radius-medium);
 }
 
-// ❌ Bad - hardcoded values
+/* ❌ Bad - hardcoded values */
 .my-component {
     color: #333;
     padding: 1rem;
@@ -327,7 +328,7 @@ Always use design tokens from `horizon.css` instead of hardcoded values:
 }
 ```
 
-If you need component-specific tokens, add them to `horizon.css` in a section for your component. Always include dark mode overrides when adding new tokens.
+If you need component-specific tokens, add them to `horizon.scss` in a section for your component. Always include dark mode overrides when adding new tokens.
 
 ### Icons
 
@@ -348,7 +349,7 @@ html`<svg viewBox="0 0 16 16">
 </svg>`
 ```
 
-### Writing Tests
+### Test Coverage
 
 Write tests that cover:
 

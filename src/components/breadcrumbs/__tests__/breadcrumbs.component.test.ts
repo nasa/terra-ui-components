@@ -1,5 +1,4 @@
 import { expect, fixture, html } from '@open-wc/testing'
-import { elementUpdated } from '@open-wc/testing-helpers'
 import '../breadcrumbs.js'
 import '../../breadcrumb/breadcrumb.js'
 

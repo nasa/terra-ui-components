@@ -1,4 +1,5 @@
 import { expect, fixture, html } from '@open-wc/testing'
+import sinon from 'sinon'
 import '../data-rods.js'
 
 type TestDataRodsElement = HTMLElement & {
@@ -6,6 +7,61 @@ type TestDataRodsElement = HTMLElement & {
 }
 
 describe('<terra-data-rods>', () => {
+    beforeEach(() => {
+        // Both the combobox and the selected variable task query the catalog.
+        sinon.stub(globalThis, 'fetch').callsFake(async () =>
+            Response.json({
+                response: { numFound: 0, docs: [] },
+                facet_counts: { facet_fields: {} },
+            })
+        )
+    })
+
+    afterEach(() => {
+        sinon.restore()
+    })
+
+    it('clears stored coordinates and prevents reusing them on variable change', async () => {
+        const el = await fixture<
+            TestDataRodsElement & {
+                location?: string
+                variableEntryId?: string
+            }
+        >(html`<terra-data-rods location="10,20"></terra-data-rods>`)
+
+        const picker = el.shadowRoot?.querySelector(
+            'terra-spatial-picker'
+        ) as HTMLElement & { clear(): void; updateComplete: Promise<unknown> }
+        const series = el.shadowRoot?.querySelector(
+            'terra-time-series'
+        ) as HTMLElement & { location?: string }
+        const variable = el.shadowRoot?.querySelector('terra-variable-combobox')
+
+        expect(series.location).to.equal('10.0000,20.0000')
+        picker.clear()
+        await picker.updateComplete
+        await el.updateComplete
+
+        expect(el.location).to.be.undefined
+        expect(series.location).to.be.undefined
+
+        el.variableEntryId = 'example-old'
+        variable?.dispatchEvent(
+            new CustomEvent('terra-combobox-change', {
+                detail: { entryId: 'example-new' },
+                bubbles: true,
+                composed: true,
+            })
+        )
+        await el.updateComplete
+
+        expect(el.variableEntryId).to.equal('example-new')
+        expect(series.location).to.be.undefined
+        expect(el.shadowRoot?.textContent).to.include(
+            'Enter a point to generate a plot.'
+        )
+    })
+
     it('disables the date slider immediately on user range change', async () => {
         const el = await fixture<TestDataRodsElement>(
             html`<terra-data-rods></terra-data-rods>`

@@ -4,7 +4,6 @@ import { globby } from 'globby'
 import browserSync from 'browser-sync'
 import chalk from 'chalk'
 import commandLineArgs from 'command-line-args'
-import copy from 'recursive-copy'
 import esbuild from 'esbuild'
 import fs from 'fs/promises'
 import getPort, { portNumbers } from 'get-port'
@@ -244,7 +243,7 @@ await nextTask('Running the TypeScript compiler', () => {
 // Copy the above steps to the CDN directory directly so we don't need to twice the work for nothing.
 await nextTask(`Themes, Icons, and TS Types to "${cdndir}"`, async () => {
     await deleteAsync(cdndir)
-    await copy(outdir, cdndir)
+    await fs.cp(outdir, cdndir, { recursive: true })
 })
 
 await nextTask('Building source files', async () => {
@@ -258,7 +257,7 @@ if (!serve) {
 
         // We copy the CDN build because that has everything bundled. Yes this looks weird.
         // But if we do "/cdn" it requires changes all the docs to do /cdn instead of /dist.
-        await copy(cdndir, path.join(sitedir, 'dist'))
+        await fs.cp(cdndir, path.join(sitedir, 'dist'), { recursive: true })
     })
 }
 

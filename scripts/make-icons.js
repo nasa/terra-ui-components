@@ -2,7 +2,6 @@
 // This script downloads and generates icons and icon metadata.
 //
 import commandLineArgs from 'command-line-args'
-import copy from 'recursive-copy'
 import { deleteAsync } from 'del'
 import { createWriteStream } from 'fs'
 import fs from 'fs/promises'
@@ -56,21 +55,34 @@ try {
     }
 }
 
+//
+// Recursively copies all files from `srcDir` into `destDir`, prefixing the basename of any `.svg`
+// file with `prefix-`.
+//
+async function copyIconSet(srcDir, destDir, prefix) {
+    const files = await globby(`${srcDir}/**/*`, { onlyFiles: true })
+
+    await Promise.all(
+        files.map(async file => {
+            const relativePath = path.relative(srcDir, file)
+            const dir = path.dirname(relativePath)
+            const base = path.basename(relativePath)
+            const newBase = base.endsWith('.svg') ? `${prefix}-${base}` : base
+            const destPath = path.join(destDir, dir, newBase)
+
+            await fs.mkdir(path.dirname(destPath), { recursive: true })
+            await fs.copyFile(file, destPath)
+        })
+    )
+}
+
 // Copy icons
 await deleteAsync([iconDir])
 await fs.mkdir(iconDir, { recursive: true })
 await Promise.all([
-    copy(`${srcPath}/optimized/24/outline`, iconDir, {
-        rename: filePath => {
-            return filePath.endsWith('.svg') ? `outline-${filePath}` : filePath
-        },
-    }),
-    copy(`${srcPath}/optimized/24/solid`, iconDir, {
-        rename: filePath => {
-            return filePath.endsWith('.svg') ? `solid-${filePath}` : filePath
-        },
-    }),
-    copy(`${srcPath}/LICENSE`, path.join(iconDir, 'LICENSE')),
+    copyIconSet(`${srcPath}/optimized/24/outline`, iconDir, 'outline'),
+    copyIconSet(`${srcPath}/optimized/24/solid`, iconDir, 'solid'),
+    fs.copyFile(`${srcPath}/LICENSE`, path.join(iconDir, 'LICENSE')),
 ])
 
 // Generate metadata
