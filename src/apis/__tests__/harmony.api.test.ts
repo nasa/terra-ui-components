@@ -1,11 +1,15 @@
-import { harmonyApi, isHarmonyUrl } from '../harmony.api.js'
 import { expect } from '@open-wc/testing'
 import sinon from 'sinon'
 import { apiClient } from '../../lib/api.client.js'
-import { onlyGiovanniServices } from './fixtures/only-giovanni-services.js'
-import { giovanniAndNetcdf } from './fixtures/giovanni-and-netcdf-services.js'
-import { onlyNetcdf } from './fixtures/only-netcdf-service.js'
+import {
+    getSpatialCapabilitiesForFormat,
+    harmonyApi,
+    isHarmonyUrl,
+} from '../harmony.api.js'
 import { allServices } from './fixtures/all-services.js'
+import { giovanniAndNetcdf } from './fixtures/giovanni-and-netcdf-services.js'
+import { onlyGiovanniServices } from './fixtures/only-giovanni-services.js'
+import { onlyNetcdf } from './fixtures/only-netcdf-service.js'
 
 describe('isHarmonyUrl', () => {
     it('returns true for a PROD Harmony URL', () => {
@@ -83,6 +87,7 @@ describe('HarmonyAPI', () => {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['podaac/l2-subsetter'],
                 },
             ])
         })
@@ -454,6 +459,7 @@ describe('HarmonyAPI', () => {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['podaac/l2-subsetter'],
                 },
             ])
         })
@@ -466,24 +472,28 @@ describe('HarmonyAPI', () => {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['sds/HOSS-geographic'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (point-based time series; one file)',
                     description: 'Single variable plotted over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-time-series-adapter'],
                 },
                 {
                     key: 'image/tiff',
                     label: 'GeoTIFF (time-averaged map; one file)',
                     description: 'Time averaged representation as map',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (area-averaged time series; one file)',
                     description: 'Area averaged data over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
             ])
         })
@@ -497,18 +507,21 @@ describe('HarmonyAPI', () => {
                     label: 'CSV (point-based time series; one file)',
                     description: 'Single variable plotted over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-time-series-adapter'],
                 },
                 {
                     key: 'image/tiff',
                     label: 'GeoTIFF (time-averaged map; one file)',
                     description: 'Time averaged representation as map',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (area-averaged time series; one file)',
                     description: 'Area averaged data over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
             ])
         })
@@ -529,6 +542,7 @@ describe('HarmonyAPI', () => {
                     label: 'CSV (point-based time series; one file)',
                     description: 'Single variable plotted over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-time-series-adapter'],
                 },
             ])
         })
@@ -549,12 +563,14 @@ describe('HarmonyAPI', () => {
                     label: 'GeoTIFF (time-averaged map; one file)',
                     description: 'Time averaged representation as map',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (area-averaged time series; one file)',
                     description: 'Area averaged data over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
             ])
         })
@@ -574,11 +590,13 @@ describe('HarmonyAPI', () => {
                     key: 'text/csv',
                     label: 'CSV',
                     description: 'Download data in CSV format',
+                    serviceNames: ['foo-adapter'],
                 },
                 {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['sds/HOSS-geographic'],
                 },
             ])
         })
@@ -591,29 +609,34 @@ describe('HarmonyAPI', () => {
                     key: 'text/csv',
                     label: 'CSV',
                     description: 'Download data in CSV format',
+                    serviceNames: ['foo-adapter'],
                 },
                 {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['sds/HOSS-geographic'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (point-based time series; one file)',
                     description: 'Single variable plotted over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-time-series-adapter'],
                 },
                 {
                     key: 'image/tiff',
                     label: 'GeoTIFF (time-averaged map; one file)',
                     description: 'Time averaged representation as map',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
                 {
                     key: 'text/csv',
                     label: 'CSV (area-averaged time series; one file)',
                     description: 'Area averaged data over time',
                     isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
                 },
             ])
         })
@@ -644,23 +667,102 @@ describe('HarmonyAPI', () => {
                     key: 'application/netcdf',
                     label: 'NetCDF',
                     description: 'Download data in NetCDF format',
+                    serviceNames: ['test-service'],
                 },
                 {
                     key: 'application/x-hdf',
                     label: 'HDF-EOS5',
                     description: 'Download data in HDF-EOS5 format',
+                    serviceNames: ['test-service'],
                 },
                 {
                     key: 'image/tiff',
                     label: 'TIFF',
                     description: 'Download data in TIFF format',
+                    serviceNames: ['test-service'],
                 },
                 {
                     key: 'image/jpeg',
                     label: 'JPEG',
                     description: 'Download data in JPEG format',
+                    serviceNames: ['test-service'],
                 },
             ])
+        })
+    })
+
+    describe('getSpatialCapabilitiesForFormat', () => {
+        it('does not restrict capabilities when the format has no known backing service', () => {
+            expect(
+                getSpatialCapabilitiesForFormat(allServices as any, undefined)
+            ).to.deep.equal({ bbox: true, shape: true })
+
+            expect(
+                getSpatialCapabilitiesForFormat(allServices as any, {
+                    key: 'text/csv',
+                    label: 'CSV',
+                    description: '',
+                })
+            ).to.deep.equal({ bbox: true, shape: true })
+        })
+
+        it('reflects a point-only Giovanni time series service (no bbox, no shape)', () => {
+            expect(
+                getSpatialCapabilitiesForFormat(onlyGiovanniServices as any, {
+                    key: 'text/csv',
+                    label: 'CSV (point-based time series; one file)',
+                    description: 'Single variable plotted over time',
+                    isGiovanniFormat: true,
+                    serviceNames: ['giovanni-time-series-adapter'],
+                })
+            ).to.deep.equal({ bbox: false, shape: false })
+        })
+
+        it('reflects a Giovanni averaging service that supports bbox but not shape', () => {
+            expect(
+                getSpatialCapabilitiesForFormat(onlyGiovanniServices as any, {
+                    key: 'text/csv',
+                    label: 'CSV (area-averaged time series; one file)',
+                    description: 'Area averaged data over time',
+                    isGiovanniFormat: true,
+                    serviceNames: ['giovanni-averaging-service'],
+                })
+            ).to.deep.equal({ bbox: true, shape: false })
+        })
+
+        it('reflects a non-Giovanni service that supports both bbox and shape', () => {
+            expect(
+                getSpatialCapabilitiesForFormat(giovanniAndNetcdf as any, {
+                    key: 'application/netcdf',
+                    label: 'NetCDF',
+                    description: 'Download data in NetCDF format',
+                    serviceNames: ['sds/HOSS-geographic'],
+                })
+            ).to.deep.equal({ bbox: true, shape: true })
+        })
+
+        it('is conservative when a format is backed by more than one service: requires all of them to support it', () => {
+            const mixedCapabilities = {
+                services: [
+                    {
+                        name: 'a',
+                        capabilities: { subsetting: { bbox: true, shape: true } },
+                    },
+                    {
+                        name: 'b',
+                        capabilities: { subsetting: { bbox: false, shape: true } },
+                    },
+                ],
+            }
+
+            expect(
+                getSpatialCapabilitiesForFormat(mixedCapabilities as any, {
+                    key: 'application/netcdf',
+                    label: 'NetCDF',
+                    description: '',
+                    serviceNames: ['a', 'b'],
+                })
+            ).to.deep.equal({ bbox: false, shape: true })
         })
     })
 })

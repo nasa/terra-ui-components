@@ -3,6 +3,7 @@ import { html, nothing } from 'lit'
 import { property, query, state } from 'lit/decorators.js'
 import {
     type ConfiguredOutputFormat,
+    getSpatialCapabilitiesForFormat,
     harmonyApi,
     OUTPUT_MIME_TYPES,
     Status,
@@ -461,6 +462,22 @@ export default class TerraDataSubsetter extends AuthMixin(
             this.selectedVariables.length > 1
         ) {
             this.selectedVariables = [this.selectedVariables[0]]
+        }
+
+        // The newly selected format may be backed by a different service with different
+        // spatial subsetting support (e.g. switching to a point-only Giovanni time series
+        // service) — clear a spatial selection that's no longer valid for it.
+        const spatialCapabilities = getSpatialCapabilitiesForFormat(
+            this.collectionWithServices,
+            this.selectedFormat
+        )
+        const hasBboxSelection =
+            !!this.spatialSelection && !(this.spatialSelection instanceof LatLng)
+        if (
+            (this.shapeGeoJson && !spatialCapabilities.shape) ||
+            (hasBboxSelection && !spatialCapabilities.bbox)
+        ) {
+            this.#resetSpatialSelection()
         }
     }
 
@@ -1577,6 +1594,11 @@ export default class TerraDataSubsetter extends AuthMixin(
         // would be put into the text input and fail coordinate validation on blur.
         const spatialInitialValue = this.spatialSelection?.toString() ?? undefined
 
+        const spatialCapabilities = getSpatialCapabilitiesForFormat(
+            this.collectionWithServices,
+            this.selectedFormat
+        )
+
         return html`
             <terra-accordion>
                 <div slot="summary">
@@ -1612,14 +1634,9 @@ export default class TerraDataSubsetter extends AuthMixin(
                             '-180, -90, 180, 90'
                         }
                         .initialValue=${spatialInitialValue}
-                        ?has-shape-selector=${
-                            this.collectionWithServices?.summary?.subsetting?.shape ??
-                            false
-                        }
-                        ?show-polygon-selection=${
-                            this.collectionWithServices?.summary?.subsetting?.shape ??
-                            false
-                        }
+                        ?show-bounding-box-selection=${spatialCapabilities.bbox}
+                        ?has-shape-selector=${spatialCapabilities.shape}
+                        ?show-polygon-selection=${spatialCapabilities.shape}
                         @terra-map-change=${this.#handleSpatialChange}
                     ></terra-spatial-picker>
                     <div
@@ -1646,7 +1663,12 @@ export default class TerraDataSubsetter extends AuthMixin(
         } else if (e.detail.type === MapEventType.BBOX) {
             this.shapeGeoJson = undefined
             this.spatialLabel = undefined
-            this.spatialSelection = e.detail.bounds
+            // A "no-area" bounding box (north=south, east=west) is really a point request —
+            // treat it as one so the request is built as `point=` instead of a degenerate
+            // bbox subset. See CLDGIANNI-6458 / Bugzilla #56334.
+            this.spatialSelection = e.detail.bounds?.isPoint()
+                ? e.detail.bounds.toLatLng()
+                : e.detail.bounds
         } else if (e.detail.type === MapEventType.POLYGON) {
             this.spatialSelection = undefined
             if (e.detail.geoJson) {

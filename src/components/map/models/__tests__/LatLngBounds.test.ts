@@ -209,4 +209,36 @@ describe('LatLngBounds', () => {
             expect(a.equals(undefined)).to.be.false
         })
     })
+
+    describe('isPoint', () => {
+        it('should return true for a bounding box with no area (north=south, east=west)', () => {
+            const bounds = new LatLngBounds([62, 5, 62, 5])
+            expect(bounds.isPoint()).to.be.true
+        })
+
+        it('should return true within the default epsilon', () => {
+            const bounds = new LatLngBounds([62, 5, 62 + 1e-10, 5 - 1e-10])
+            expect(bounds.isPoint()).to.be.true
+        })
+
+        it('should return false for a bounding box with area', () => {
+            const bounds = new LatLngBounds([62, 5, 95, 40])
+            expect(bounds.isPoint()).to.be.false
+        })
+
+        it('should return false when only one dimension is degenerate', () => {
+            expect(new LatLngBounds([62, 5, 62, 40]).isPoint()).to.be.false
+            expect(new LatLngBounds([62, 5, 95, 5]).isPoint()).to.be.false
+        })
+    })
+
+    describe('toLatLng', () => {
+        it('should collapse a degenerate bounding box to its southwest/northeast point', () => {
+            const bounds = new LatLngBounds([62, 5, 62, 5])
+            const point = bounds.toLatLng()
+            expect(point).to.be.instanceOf(LatLng)
+            expect(point.lat).to.equal(5)
+            expect(point.lng).to.equal(62)
+        })
+    })
 })

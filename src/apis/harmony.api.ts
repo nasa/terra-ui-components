@@ -137,6 +137,7 @@ export type ConfiguredOutputFormat = {
     label: string
     description: string
     isGiovanniFormat?: boolean
+    serviceNames?: string[]
 }
 
 export interface Service {
@@ -606,7 +607,7 @@ class HarmonyApi {
         const nonGiovanniFormats = this.#getNonGiovanniFormats(capabilities)
 
         // Process non-Giovanni output formats
-        nonGiovanniFormats.forEach(format => {
+        nonGiovanniFormats.forEach(({ format, serviceNames }) => {
             let label = format
             let description = `Download data in ${format} format`
 
@@ -667,6 +668,7 @@ class HarmonyApi {
                 key: format,
                 label,
                 description,
+                serviceNames,
             })
         })
 
@@ -694,7 +696,9 @@ class HarmonyApi {
         )
     }
 
-    #getNonGiovanniFormats(capabilities: HarmonyCapabilitiesResponse): string[] {
+    #getNonGiovanniFormats(
+        capabilities: HarmonyCapabilitiesResponse
+    ): Array<{ format: string; serviceNames: string[] }> {
         if (!capabilities?.services) {
             return []
         }
@@ -705,7 +709,7 @@ class HarmonyApi {
 
         // Collect all unique output formats from non-Giovanni services,
         // normalizing aliased MIME types to their canonical key
-        const formats = new Set<string>()
+        const formatToServiceNames = new Map<string, Set<string>>()
 
         nonGiovanniServices.forEach(service => {
             service.capabilities.outputFormats?.forEach((format: any) => {
@@ -714,11 +718,21 @@ class HarmonyApi {
                         ? format.mimeType
                         : format
 
-                formats.add(MIME_TYPE_ALIASES[rawMimeType] ?? rawMimeType)
+                const canonicalFormat = MIME_TYPE_ALIASES[rawMimeType] ?? rawMimeType
+
+                if (!formatToServiceNames.has(canonicalFormat)) {
+                    formatToServiceNames.set(canonicalFormat, new Set())
+                }
+                formatToServiceNames.get(canonicalFormat)!.add(service.name)
             })
         })
 
-        return Array.from(formats)
+        return Array.from(formatToServiceNames.entries()).map(
+            ([format, serviceNames]) => ({
+                format,
+                serviceNames: Array.from(serviceNames),
+            })
+        )
     }
 
     #getGiovanniFormats(
@@ -735,6 +749,7 @@ class HarmonyApi {
                     label: 'CSV (point-based time series; one file)',
                     description: 'Single variable plotted over time',
                     isGiovanniFormat: true,
+                    serviceNames: [service.name],
                 })
             }
 
@@ -745,12 +760,14 @@ class HarmonyApi {
                         label: 'GeoTIFF (time-averaged map; one file)',
                         description: 'Time averaged representation as map',
                         isGiovanniFormat: true,
+                        serviceNames: [service.name],
                     },
                     {
                         key: 'text/csv',
                         label: 'CSV (area-averaged time series; one file)',
                         description: 'Area averaged data over time',
                         isGiovanniFormat: true,
+                        serviceNames: [service.name],
                     }
                 )
             }
@@ -765,3 +782,28 @@ class HarmonyApi {
 }
 
 export const harmonyApi = new HarmonyApi()
+
+export function getSpatialCapabilitiesForFormat(
+    capabilities: HarmonyCapabilitiesResponse | undefined,
+    format: ConfiguredOutputFormat | undefined
+): { bbox: boolean; shape: boolean } {
+    const serviceNames = format?.serviceNames
+    const services = serviceNames?.length
+        ? capabilities?.services?.filter(service =>
+              serviceNames.includes(service.name)
+          )
+        : undefined
+
+    if (!services || services.length === 0) {
+        return { bbox: true, shape: true }
+    }
+
+    return {
+        bbox: services.every(
+            service => service.capabilities?.subsetting?.bbox === true
+        ),
+        shape: services.every(
+            service => service.capabilities?.subsetting?.shape === true
+        ),
+    }
+}

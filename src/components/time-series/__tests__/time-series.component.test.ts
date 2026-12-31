@@ -1,6 +1,7 @@
-import { expect, fixture, html } from '@open-wc/testing'
+import { expect, fixture, html, waitUntil } from '@open-wc/testing'
 import sinon from 'sinon'
 import '../time-series.js'
+import { CollectionController } from '../../../controllers/collection.controller.js'
 import { HarmonyRequestController } from '../../../controllers/harmony-request.controller.js'
 
 describe('<terra-time-series>', () => {
@@ -89,5 +90,96 @@ describe('<terra-time-series>', () => {
         await el.updateComplete
 
         expect(cancelJobStub.called).to.be.false
+    })
+
+    describe('no-area bounding box location (Bugzilla #56334)', () => {
+        const catalogVariable: any = {
+            dataFieldId: 'GPM_3IMERGHH_07_precipitation',
+            dataProductShortName: 'GPM_3IMERGHH',
+            dataProductVersion: '07',
+            dataFieldShortName: 'precipitation',
+            dataFieldAccessName: 'precipitation',
+            dataFieldLongName: 'Precipitation',
+            dataProductLongName: 'GPM IMERG',
+            dataProductTimeInterval: 'daily',
+            dataProductWest: -180,
+            dataProductSouth: -90,
+            dataProductEast: 180,
+            dataProductNorth: 90,
+            dataProductSpatialResolution: '0.1deg',
+            dataProductBeginDateTime: '2000-01-01T00:00:00Z',
+            dataProductEndDateTime: '2030-01-01T00:00:00Z',
+            dataFieldKeywords: [],
+            dataFieldUnits: 'mm/hr',
+            dataProductDescriptionUrl: '',
+            dataFieldDescriptionUrl: '',
+            dataProductInstrumentShortName: 'GPM',
+        }
+
+        function stubCollectionConceptId() {
+            return sinon
+                .stub(CollectionController.prototype, 'conceptId')
+                .get(() => 'C2723754847-GES_DISC')
+        }
+
+        function stubStartJob() {
+            return sinon
+                .stub(HarmonyRequestController.prototype, 'startJob')
+                .resolves({ jobID: 'job-123' } as any)
+        }
+
+        afterEach(() => {
+            sinon.restore()
+        })
+
+        it('builds a point request (no `average=area`) when the location is a bounding box with no area', async () => {
+            stubCollectionConceptId()
+            const startJobStub = stubStartJob()
+
+            const el: any = await fixture(
+                html`<terra-time-series></terra-time-series>`
+            )
+            el.catalogVariable = catalogVariable
+            el.startDate = '2019-01-01T00:00:00Z'
+            el.endDate = '2019-01-02T00:00:00Z'
+            // No-area bounding box: north=south, east=west — should be treated as a point
+            el.location = '62,5,62,5'
+            await el.updateComplete
+
+            await waitUntil(() => startJobStub.called, 'startJob was not called', {
+                timeout: 2000,
+            })
+
+            const request = startJobStub.firstCall.args[0].harmonyRequest
+            // point= is `lng,lat` per HarmonyRequest.params
+            expect(request.params).to.include('point=62%2C5')
+            expect(request.params).to.not.include('average=')
+            expect(request.params).to.not.include('subset=lat')
+            expect(request.params).to.not.include('subset=lon')
+        })
+
+        it('still builds an area-averaged request for a bounding box that has real area', async () => {
+            stubCollectionConceptId()
+            const startJobStub = stubStartJob()
+
+            const el: any = await fixture(
+                html`<terra-time-series></terra-time-series>`
+            )
+            el.catalogVariable = catalogVariable
+            el.startDate = '2019-01-01T00:00:00Z'
+            el.endDate = '2019-01-02T00:00:00Z'
+            el.location = '62,5,95,40'
+            await el.updateComplete
+
+            await waitUntil(() => startJobStub.called, 'startJob was not called', {
+                timeout: 2000,
+            })
+
+            const request = startJobStub.firstCall.args[0].harmonyRequest
+            expect(request.params).to.include('average=area')
+            expect(request.params).to.include('subset=lat')
+            expect(request.params).to.include('subset=lon')
+            expect(request.params).to.not.include('point=')
+        })
     })
 })

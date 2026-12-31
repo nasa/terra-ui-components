@@ -7,6 +7,7 @@ import { HttpException } from '../../../exceptions/http.exception.js'
 import { sharedQueryClient } from '../../../mixins/query-client.mixin.js'
 import { LatLng } from '../../map/models/LatLng.js'
 import { LatLngBounds } from '../../map/models/LatLngBounds.js'
+import { MapEventType } from '../../map/type.js'
 import '../data-subsetter.js'
 
 const getAccordionContent = (el: any) => {
@@ -616,6 +617,160 @@ describe('<terra-data-subsetter> anonymous access limiting', () => {
         })
 
         expect(harmonyRequest.params).to.include('average=area')
+    })
+
+    it('treats a bounding box with no area as a point request (Bugzilla #56334)', async () => {
+        sinon.stub(authService, 'getState').returns({
+            user: null,
+            token: null,
+            isLoading: false,
+            error: null,
+        })
+
+        const harmonyRequest = await submitAndCaptureRequest(el => {
+            el.selectedFormat = { key: 'text/csv', isGiovanniFormat: true }
+            el.selectedVariables = [{ conceptId: 'V1', name: 'Variable 1' }]
+            // north=south, east=west — no area, should be normalized to a point by
+            // the spatial picker's terra-map-change BBOX handler
+            el.spatialPicker.dispatchEvent(
+                new CustomEvent('terra-map-change', {
+                    detail: {
+                        type: MapEventType.BBOX,
+                        bounds: new LatLngBounds([62, 5, 62, 5]),
+                    },
+                    bubbles: true,
+                    composed: true,
+                })
+            )
+        })
+
+        expect(harmonyRequest.params).to.include('point=62%2C5')
+        expect(harmonyRequest.params).to.not.include('average')
+        expect(harmonyRequest.params).to.not.include('subset=lat')
+        expect(harmonyRequest.params).to.not.include('subset=lon')
+    })
+})
+
+describe('<terra-data-subsetter> spatial picker options reflect the selected service capabilities', () => {
+    afterEach(() => {
+        sinon.restore()
+    })
+
+    // A collection served by two Harmony services with different real spatial
+    // subsetting support: a point-only Giovanni time series service (no bbox, no
+    // shape) and a Giovanni averaging service (bbox, no shape). The collection-wide
+    // `summary.subsetting.bbox`/`shape` would mask this (bbox is force-set `true` for
+    // CMR query performance; shape is an aggregate OR across all services), so the
+    // spatial picker options must instead be derived from whichever service backs the
+    // currently selected output format.
+    const caps = {
+        conceptId: 'C123',
+        shortName: 'S1',
+        summary: {
+            subsetting: {
+                bbox: true, // forced true regardless of real service support
+                dimension: false,
+                shape: false,
+                temporal: true,
+                variable: true,
+            },
+            reprojection: {
+                supported: false,
+                supportedProjections: [],
+                interpolationMethods: [],
+            },
+            averaging: { time: true, area: true },
+            concatenation: false,
+            outputFormats: ['text/csv', 'image/tiff'],
+        },
+        services: [
+            {
+                name: 'giovanni-time-series-adapter',
+                href: '',
+                capabilities: {
+                    subsetting: { temporal: true, variable: true },
+                    outputFormats: ['text/csv'],
+                },
+            },
+            {
+                name: 'giovanni-averaging-service',
+                href: '',
+                capabilities: {
+                    subsetting: { bbox: true, temporal: true, variable: true },
+                    averaging: { time: true, area: true },
+                    outputFormats: ['text/csv', 'image/tiff'],
+                },
+            },
+        ],
+        variables: [{ conceptId: 'V1', name: 'Variable 1', href: '' }],
+    }
+
+    const collectionUmm = {
+        EntryTitle: 'Test Collection',
+        ShortName: 'S1',
+        Version: '1',
+        TemporalExtents: [],
+        SpatialExtent: {},
+    }
+
+    async function fixtureWithServices() {
+        stubCollectionFetch({ collectionEntryId: 'S1_1', caps, collectionUmm })
+
+        const el: any = await fixture(
+            html`<terra-data-subsetter></terra-data-subsetter>`
+        )
+        el.dataAccessMode = 'subset'
+        el.collectionEntryId = 'S1_1'
+
+        await waitUntil(
+            () => Boolean(el.collectionWithServices),
+            'expected collectionWithServices to be populated by CollectionController',
+            { timeout: 3000 }
+        )
+
+        return el
+    }
+
+    function findFormat(el: any, labelIncludes: string) {
+        return el.collectionWithServices.configuredOutputFormats.find((format: any) =>
+            format.label.includes(labelIncludes)
+        )
+    }
+
+    it('hides the bounding-box and shape options for a point-only Giovanni time series service', async () => {
+        const el = await fixtureWithServices()
+
+        el.selectedFormat = findFormat(el, 'point-based time series')
+        await elementUpdated(el)
+
+        expect(el.spatialPicker.showBoundingBoxSelection).to.be.false
+        expect(el.spatialPicker.hasShapeSelector).to.be.false
+        expect(el.spatialPicker.showPolygonSelection).to.be.false
+    })
+
+    it('shows the bounding-box option for a Giovanni averaging service, unlike the forced collection-wide summary would otherwise hide', async () => {
+        const el = await fixtureWithServices()
+
+        el.selectedFormat = findFormat(el, 'area-averaged time series')
+        await elementUpdated(el)
+
+        expect(el.spatialPicker.showBoundingBoxSelection).to.be.true
+        expect(el.spatialPicker.hasShapeSelector).to.be.false
+    })
+
+    it('clears a spatial selection that is no longer valid after switching to a service that cannot support it', async () => {
+        const el = await fixtureWithServices()
+
+        el.selectedFormat = findFormat(el, 'area-averaged time series')
+        await elementUpdated(el)
+        el.spatialSelection = new LatLngBounds([-10, -10, 10, 10])
+        await elementUpdated(el)
+
+        // switching to the point-only service should drop the now-unsupported bbox selection
+        el.selectedFormat = findFormat(el, 'point-based time series')
+        await elementUpdated(el)
+
+        expect(el.spatialSelection).to.be.undefined
     })
 })
 

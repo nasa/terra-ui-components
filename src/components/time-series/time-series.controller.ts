@@ -1019,7 +1019,8 @@ export class TimeSeriesController {
         }
 
         if (coordinates.length === 4) {
-            return new LatLngBounds(coordinates)
+            const bounds = new LatLngBounds(coordinates)
+            return bounds.isPoint() ? bounds.toLatLng() : bounds
         }
 
         const error = new Error(
