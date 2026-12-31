@@ -566,8 +566,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months (simulating user navigation)
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in September
@@ -590,8 +590,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in December
@@ -614,8 +614,8 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Manually set calendars to different months
-            el.leftMonth = new Date(2024, 8, 1) // September
-            el.rightMonth = new Date(2024, 11, 1) // December
+            el.leftMonth = new Temporal.PlainDate(2024, 9, 1) // September
+            el.rightMonth = new Temporal.PlainDate(2024, 12, 1) // December
             await elementUpdated(el)
 
             // Now set a range that's entirely in March (neither visible month)
@@ -799,7 +799,7 @@ describe('<terra-date-picker>', () => {
             await elementUpdated(el)
 
             // Navigate to a month with dates after max-date
-            el.leftMonth = new Date(2024, 2, 1) // March
+            el.leftMonth = new Temporal.PlainDate(2024, 3, 1) // March
             await elementUpdated(el)
 
             // Find a date after max-date
@@ -1723,6 +1723,37 @@ describe('<terra-date-picker>', () => {
                 await elementUpdated(el)
 
                 expect(invalidEventFired).to.be.true
+            })
+
+            it('should select the local calendar day of a Date when no timezone is set', async () => {
+                const el = await fixture<TerraDatePicker>(html`
+                    <terra-date-picker inline></terra-date-picker>
+                `)
+                await elementUpdated(el)
+
+                // Local midnight on March 10 at UTC+5. The local getters are stubbed
+                // so the test does not depend on the machine's timezone.
+                const date = new Date('2024-03-09T19:00:00.000Z')
+                date.getFullYear = () => 2024
+                date.getMonth = () => 2
+                date.getDate = () => 10
+
+                el.selectDate(date)
+                await elementUpdated(el)
+
+                expect(formatDate(el.selectedStart)).to.equal('2024-03-10')
+            })
+
+            it('should select the day of a Date in the configured timezone', async () => {
+                const el = await fixture<TerraDatePicker>(html`
+                    <terra-date-picker inline timezone="Asia/Tokyo"></terra-date-picker>
+                `)
+                await elementUpdated(el)
+
+                el.selectDate(new Date('2024-03-09T19:00:00.000Z'))
+                await elementUpdated(el)
+
+                expect(formatDate(el.selectedStart)).to.equal('2024-03-10')
             })
 
             it('should not select date when clicking disabled date after maxDate', async () => {

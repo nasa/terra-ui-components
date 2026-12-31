@@ -582,9 +582,23 @@ export default class TerraDatePicker extends TerraElement {
     }
 
     /**
-     * Programmatically select a date.
+     * Programmatically select a date. A `Date` is read as a calendar day in `timezone`
+     * when one is set, and otherwise in the browser's local timezone.
      */
     selectDate(date: Temporal.PlainDate | Date) {
+        // Without a configured timezone, #toPlainDate() reads a Date in UTC, where local
+        // midnight east of UTC is still the previous day.
+        if (date instanceof Date && !this.timezone) {
+            this.#selectDate(
+                new Temporal.PlainDate(
+                    date.getFullYear(),
+                    date.getMonth() + 1,
+                    date.getDate()
+                )
+            )
+            return
+        }
+
         this.#selectDate(date)
     }
 
