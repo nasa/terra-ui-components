@@ -647,9 +647,10 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
             <div class="filters-compact">
                 <div class="search-row">
                     <terra-icon
+                        class="search-icon"
                         name="solid-magnifying-glass"
                         library="heroicons"
-                        slot="suffix"
+                        aria-hidden="true"
                     ></terra-icon>
                     <input
                         type="text"
@@ -785,7 +786,7 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                             <terra-spatial-picker
                                 ${ref(this.spatialPickerRef)}
                                 hide-label
-                                hide-input-icon=true
+                                hide-input-icon
                                 inline
                                 no-world-wrap
                                 .spatialConstraints=${this.spatialConstraints}
@@ -924,34 +925,6 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Python Script
                                   </terra-menu-item>
-                                  <!-- hide until we have an appropriate endpoint for EDD
-                                  <terra-menu-item value="earthdata-download">
-                                      <svg
-                                          slot="prefix"
-                                          viewBox="0 0 64 64"
-                                          fill="none"
-                                          width="16"
-                                          height="16"
-                                          style="width: 16px; height: 16px;"
-                                      >
-                                          <circle
-                                              cx="32"
-                                              cy="32"
-                                              r="28"
-                                              fill="currentColor"
-                                          />
-                                          <path
-                                              d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                              stroke="#fff"
-                                              stroke-width="4"
-                                              stroke-linecap="round"
-                                              stroke-linejoin="round"
-                                              fill="none"
-                                          />
-                                      </svg>
-                                      Earthdata Download
-                                  </terra-menu-item>
-                                -->
                               </terra-menu>
                           </terra-dropdown>
                       </div>
@@ -980,34 +953,6 @@ export default class TerraDataAccess extends QueryClientMixin(TerraElement) {
                                       </svg>
                                       Python Script
                                   </terra-menu-item>
-                                  <!-- hide until we have an appropriate endpoint for EDD
-                                  <terra-menu-item value="earthdata-download">
-                                      <svg
-                                          slot="prefix"
-                                          viewBox="0 0 64 64"
-                                          fill="none"
-                                          width="16"
-                                          height="16"
-                                          style="width: 16px; height: 16px;"
-                                      >
-                                          <circle
-                                              cx="32"
-                                              cy="32"
-                                              r="28"
-                                              fill="currentColor"
-                                          />
-                                          <path
-                                              d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                              stroke="#fff"
-                                              stroke-width="4"
-                                              stroke-linecap="round"
-                                              stroke-linejoin="round"
-                                              fill="none"
-                                          />
-                                      </svg>
-                                      Earthdata Download
-                                  </terra-menu-item>
-                                -->
                               </terra-menu>
                           </terra-dropdown>
                       </div>

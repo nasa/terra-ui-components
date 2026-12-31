@@ -13,9 +13,23 @@ export default css`
         display: flex;
         border: 1px solid var(--terra-input-border-default);
         border-radius: var(--terra-input-border-radius-medium);
+        background: var(--terra-input-background-default);
         align-items: center;
         margin-bottom: 10px;
         padding-left: 12px;
+        transition:
+            box-shadow 0.2s,
+            border-color 0.2s;
+    }
+
+    .search-row:focus-within {
+        border-color: var(--terra-input-border-focus);
+        box-shadow: var(--terra-shadow-small);
+    }
+
+    .search-icon {
+        color: var(--terra-input-icon-default);
+        flex-shrink: 0;
     }
 
     .search-input {
@@ -23,17 +37,9 @@ export default css`
         padding: 12px 14px 12px 12px;
         font-size: var(--terra-input-font-size-medium);
         color: var(--terra-input-text-default);
-        background: var(--terra-input-background-default);
+        background: transparent;
         border: none;
         outline: none;
-        transition:
-            box-shadow 0.2s,
-            border-color 0.2s;
-    }
-
-    .search-input:focus {
-        border-color: var(--terra-input-border-focus);
-        box-shadow: var(--terra-shadow-small);
     }
 
     .toggle-row {
