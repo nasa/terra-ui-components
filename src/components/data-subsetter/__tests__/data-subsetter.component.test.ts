@@ -1720,7 +1720,7 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
         await elementUpdated(el)
 
         expect(el.shadowRoot?.textContent).to.include(
-            'No data collection selected. Please choose one!'
+            'No data collection selected. Please choose one.'
         )
 
         const searchInput = el.shadowRoot?.querySelector('#search-input')
@@ -2004,7 +2004,7 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
         expect(el.shadowRoot?.querySelector('#search-input')).to.not.exist
     })
 
-    it('hides the results list after a collection is selected, and shows it again when the search input is refocused', async () => {
+    it('hides the collection search UI and sets collection identifiers after a collection is selected', async () => {
         sinon.stub(globalThis, 'fetch').callsFake((input: any) => {
             const url =
                 typeof input === 'string' ? input : (input?.url ?? String(input))
@@ -2020,6 +2020,8 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
                                 'provider-id': 'TEST_PROVIDER',
                             },
                             umm: {
+                                ShortName: 'DEFAULT_COL',
+                                Version: '1',
                                 EntryTitle: 'Default Most-Used Collection',
                                 Abstract: 'A commonly used collection',
                             },
@@ -2047,28 +2049,105 @@ describe('<terra-data-subsetter> collection search without a pre-selected collec
             { timeout: 3000 }
         )
 
-        expect(el.collectionSearchResultsVisible).to.be.true
-
         ;(
             el.shadowRoot?.querySelector('.result-item-mini') as HTMLElement | null
         )?.click()
 
         await elementUpdated(el)
 
-        expect(el.collectionSearchResultsVisible).to.be.false
+        expect(el.collectionEntryId).to.equal('DEFAULT_COL_1')
+        expect(el.shortName).to.equal('DEFAULT_COL')
+        expect(el.version).to.equal('1')
+        expect(el.shadowRoot?.querySelector('#search-input')).to.not.exist
         expect(el.shadowRoot?.querySelector('.result-item-mini')).to.not.exist
+    })
 
-        const searchInput = el.shadowRoot?.querySelector('#search-input') as any
-        searchInput.dispatchEvent(new CustomEvent('terra-focus'))
+    it('switches to collection search on Back and restores collection identifiers on Forward', async () => {
+        sinon.stub(globalThis, 'fetch').callsFake((input: any) => {
+            const url =
+                typeof input === 'string' ? input : (input?.url ?? String(input))
+
+            if (url.includes('capabilities')) {
+                return okJson({
+                    ...baseCaps,
+                    conceptId: 'C1-TEST',
+                    shortName: 'S1',
+                })
+            }
+
+            if (url.includes('collections.umm_json')) {
+                return okJson({
+                    hits: 1,
+                    items: [
+                        {
+                            meta: { 'concept-id': 'C1-TEST' },
+                            umm: {
+                                ...baseCollectionUmm,
+                                EntryTitle: 'Test Collection',
+                            },
+                        },
+                    ],
+                })
+            }
+
+            return okJson({})
+        })
+
+        const el: any = await fixture(
+            html`<terra-data-subsetter collection-entry-id="S1_1"></terra-data-subsetter>`
+        )
+
+        await waitUntil(
+            () =>
+                Boolean(
+                    el.shadowRoot?.querySelector(
+                        'terra-button[title="Pick a different collection"]'
+                    )
+                ),
+            'expected Back button to render once collection loads',
+            { timeout: 3000 }
+        )
+
+        const backButton = el.shadowRoot?.querySelector(
+            'terra-button[title="Pick a different collection"]'
+        ) as any
+        await backButton.updateComplete
+        backButton.click()
+        await elementUpdated(el)
+
+        expect(el.collectionEntryId).to.be.undefined
+        expect(el.shortName).to.be.undefined
+        expect(el.version).to.be.undefined
+        expect(el.shadowRoot?.querySelector('#search-input')).to.exist
+        expect(el.shadowRoot?.textContent).to.include('Choose a new collection')
+
+        const forwardButton = el.shadowRoot?.querySelector(
+            'terra-button[title="Return to the previous collection"]'
+        ) as any
+        expect(forwardButton).to.exist
+        await forwardButton.updateComplete
+        forwardButton.click()
+        await elementUpdated(el)
+
+        expect(el.collectionEntryId).to.equal('S1_1')
+        expect(el.shortName).to.equal('S1')
+        expect(el.version).to.equal('1')
+        expect(el.shadowRoot?.querySelector('#search-input')).to.not.exist
+    })
+
+    it('renders the empty-state title in the dialog header when no collection is selected', async () => {
+        const el: any = await fixture(
+            html`<terra-data-subsetter dialog="test-dialog"></terra-data-subsetter>`
+        )
 
         await elementUpdated(el)
 
-        expect(el.collectionSearchResultsVisible).to.be.true
-
-        await waitUntil(
-            () => Boolean(el.shadowRoot?.querySelector('.result-item-mini')),
-            'expected the results list to reappear once the search input regains focus',
-            { timeout: 3000 }
+        const dialogLabel = el.shadowRoot?.querySelector(
+            'terra-dialog [slot="label"]'
+        )
+        expect(dialogLabel).to.exist
+        expect(dialogLabel?.textContent).to.include(
+            'No data collection selected. Please choose one.'
         )
     })
 })

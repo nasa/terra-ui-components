@@ -141,7 +141,11 @@ export default class TerraDataSubsetter extends AuthMixin(
     readConstraintsFromUrl?: boolean = false
 
     @state()
-    lastCollectionEntryId?: string
+    lastCollection?: {
+        collectionEntryId?: string
+        shortName?: string
+        version?: string
+    }
 
     @property({
         reflect: true,
@@ -494,48 +498,62 @@ export default class TerraDataSubsetter extends AuthMixin(
         )
     }
 
-    #getBackButton(): ReturnType<typeof html> | typeof nothing | undefined {
+    #getBackButton(): ReturnType<typeof html> | typeof nothing {
         if (this.collectionWithServices?.collection?.EntryTitle) {
             return html`
-                <terra-button 
-                    circle 
+                <terra-button
+                    circle
                     variant="text"
-                    @click=${() => this.#showCollectionSearchForm()} 
-                    title="Pick a different collection">
-                    <slot name="label">
-                        <svg xmlns="http://www.w3.org/2000/svg" 
-                            fill="none" 
-                            viewBox="0 0 24 24" 
-                            stroke-width="1.5" 
-                            stroke="currentColor" 
-                            class="download-icon">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 9-3 3m0 0 3 3m-3-3h7.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                        </svg>
-                    </slot>
+                    @click=${() => this.#showCollectionSearchForm()}
+                    title="Pick a different collection"
+                >
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.5"
+                        stroke="currentColor"
+                        class="download-icon"
+                        role="img"
+                        aria-label="Pick a different collection"
+                    >
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="m11.25 9-3 3m0 0 3 3m-3-3h7.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                        />
+                    </svg>
                 </terra-button>
             `
         }
         return nothing
     }
 
-    #getPreviousCollectionButton():
-        | ReturnType<typeof html>
-        | typeof nothing
-        | undefined {
-        if (this.lastCollectionEntryId) {
+    #getPreviousCollectionButton(): ReturnType<typeof html> | typeof nothing {
+        if (this.lastCollection?.collectionEntryId) {
             return html`
-                <terra-button 
-                    circle 
+                <terra-button
+                    circle
                     variant="text"
-                    @click=${() => this.#hideCollectionSearchForm()} 
-                    title="Return to the previous collection">
-                    <slot name="label">
-                        <svg xmlns="http://www.w3.org/2000/svg" 
-                            fill="none" viewBox="0 0 24 24" 
-                            stroke-width="1.5" stroke="currentColor" class="download-icon">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m12.75 15 3-3m0 0-3-3m3 3h-7.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                        </svg>
-                    </slot>
+                    @click=${() => this.#hideCollectionSearchForm()}
+                    title="Return to the previous collection"
+                >
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.5"
+                        stroke="currentColor"
+                        class="download-icon"
+                        role="img"
+                        aria-label="Return to the previous collection"
+                    >
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="m12.75 15 3-3m0 0-3-3m3 3h-7.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                        />
+                    </svg>
                 </terra-button>
             `
         }
@@ -543,7 +561,12 @@ export default class TerraDataSubsetter extends AuthMixin(
     }
 
     #showCollectionSearchForm() {
-        this.lastCollectionEntryId = this.collectionEntryId
+        this.lastCollection = {
+            collectionEntryId: this.collectionEntryId,
+            shortName:
+                this.shortName ?? this.collectionWithServices?.collection?.ShortName,
+            version: this.version ?? this.collectionWithServices?.collection?.Version,
+        }
         this.collectionEntryId = undefined
         this.shortName = undefined
         this.version = undefined
@@ -552,7 +575,10 @@ export default class TerraDataSubsetter extends AuthMixin(
     }
 
     #hideCollectionSearchForm() {
-        this.collectionEntryId = this.lastCollectionEntryId
+        if (!this.lastCollection) return
+        this.collectionEntryId = this.lastCollection.collectionEntryId
+        this.shortName = this.lastCollection.shortName
+        this.version = this.lastCollection.version
         this.showCollectionSearch = false
         this.collectionSearchResultsVisible = false
     }
@@ -564,9 +590,9 @@ export default class TerraDataSubsetter extends AuthMixin(
         const showMinimizeButton = showJobStatus && !!this.dialog
         const title =
             this.collectionWithServices?.collection?.EntryTitle ??
-            (this.lastCollectionEntryId
+            (this.lastCollection?.collectionEntryId
                 ? 'Choose a new collection'
-                : 'No data collection selected.  Please choose one.')
+                : 'No data collection selected. Please choose one.')
 
         const hasCapabilitiesError =
             !this.collectionWithServices &&
@@ -683,8 +709,8 @@ export default class TerraDataSubsetter extends AuthMixin(
                 <terra-dialog id=${this.dialog} style="--title-font-size: 16px;">
                     <span
                         slot="label"
-                        style="gap: 8px; font-weight: 600;"
-                        >
+                        style="display: flex; align-items: center; gap: 8px; font-weight: 600;"
+                    >
                         ${
                             this.#hasSelectedCollection()
                                 ? html` ${this.#getBackButton()} `
@@ -870,36 +896,6 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                   </svg>
                                                   Python Script
                                               </terra-menu-item>
-                                              <!-- hide until we have an appropriate endpoint for EDD
-                                              <terra-menu-item
-                                                  value="earthdata-download"
-                                              >
-                                                  <svg
-                                                      slot="prefix"
-                                                      viewBox="0 0 64 64"
-                                                      fill="none"
-                                                      width="16"
-                                                      height="16"
-                                                      style="width: 16px; height: 16px;"
-                                                  >
-                                                      <circle
-                                                          cx="32"
-                                                          cy="32"
-                                                          r="28"
-                                                          fill="currentColor"
-                                                      />
-                                                      <path
-                                                          d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                                          stroke="#fff"
-                                                          stroke-width="4"
-                                                          stroke-linecap="round"
-                                                          stroke-linejoin="round"
-                                                          fill="none"
-                                                      />
-                                                  </svg>
-                                                  Earthdata Download
-                                              </terra-menu-item>
-                                            -->
                                           </terra-menu>
                                       </terra-dropdown>
 
@@ -1356,9 +1352,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                                         </div>
                                     `
                                 })}
-                            </div>
-                            <!-- <br/>
-                            <h2 class="section-title">Collection Data</h2> -->`
+                            </div>`
                             : searchResults && searchResults.length === 0
                               ? html`<div id="no-results-mini" class="no-results-mini">
                                   <p>
@@ -1687,7 +1681,7 @@ export default class TerraDataSubsetter extends AuthMixin(
                         part="spatial-picker"
                         inline
                         hide-label
-                        hide-input-icon=true
+                        hide-input-icon
                         .spatialConstraints=${
                             this.#collectionController.spatialConstraints ||
                             '-180, -90, 180, 90'
@@ -2700,36 +2694,6 @@ export default class TerraDataSubsetter extends AuthMixin(
                                                             </svg>
                                                             Python Script
                                                         </terra-menu-item>
-                                                        <!-- hide until we have an appropriate endpoint for EDD
-                                                        <terra-menu-item
-                                                            value="earthdata-download"
-                                                        >
-                                                            <svg
-                                                                slot="prefix"
-                                                                viewBox="0 0 64 64"
-                                                                fill="none"
-                                                                width="16"
-                                                                height="16"
-                                                                style="width: 16px; height: 16px;"
-                                                            >
-                                                                <circle
-                                                                    cx="32"
-                                                                    cy="32"
-                                                                    r="28"
-                                                                    fill="currentColor"
-                                                                />
-                                                                <path
-                                                                    d="M32 14v26M32 40l-9-9M32 40l9-9"
-                                                                    stroke="#fff"
-                                                                    stroke-width="4"
-                                                                    stroke-linecap="round"
-                                                                    stroke-linejoin="round"
-                                                                    fill="none"
-                                                                />
-                                                            </svg>
-                                                            Earthdata Download
-                                                        </terra-menu-item>
-                                                        -->
                                                     </terra-menu>
                                                 </terra-dropdown>
 
